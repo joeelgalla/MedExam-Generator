@@ -10,7 +10,7 @@ class FakeLocks {
 }
 function setup(retryMs=3){const locks=new FakeLocks(),bus=new Set<any>();const clients:any[]=[];
  const client=(beforeRelease=async()=>{},afterAcquire=async()=>{})=>{const listeners=new Set<any>();const channel={postMessage(data:any){for(const c of bus)if(c!==channel)for(const fn of c.listeners)void fn({data});},listeners,addEventListener(_n:string,f:any){listeners.add(f);},removeEventListener(_n:string,f:any){listeners.delete(f);},close(){bus.delete(channel);}};bus.add(channel);const states:string[]=[];const api=projectLock({retryMs,name:'project',locks:locks as any,channel:channel as any,onState:s=>states.push(s),beforeRelease,afterAcquire});clients.push(api);return {api,states};};
- return {locks,client,close:()=>clients.forEach(c=>c.dispose())};
+ return {locks,bus,client,close:()=>clients.forEach(c=>c.dispose())};
 }
 test('a blocked tab becomes editable automatically when the owner closes',async()=>{const f=setup();try{const a=f.client();await tick();const b=f.client();await tick();assert.equal(a.states.at(-1),'ready');assert.equal(b.states.at(-1),'waiting');a.api.dispose();await tick();assert.equal(b.states.at(-1),'ready');}finally{f.close();}});
 test('the original holder automatically recovers after handing off and the new holder closes',async()=>{const f=setup();try{const a=f.client();await tick();const b=f.client();await tick();b.api.useHere();await tick();assert.equal(b.states.at(-1),'ready');b.api.dispose();await tick();assert.equal(a.states.at(-1),'ready');}finally{f.close();}});
@@ -50,5 +50,24 @@ test('a read failure is not reported as contention and does not retain the lock'
     assert.equal(a.states.at(-1),'error');
     const b=f.client();await tick();
     assert.equal(b.states.at(-1),'ready');
+  } finally {f.close();}
+});
+test('an already queued older client passes a requested handoff to the intended writer',async()=>{
+  const f=setup(5);
+  try {
+    const a=f.client();await tick();
+    let release:(()=>void)|undefined;
+    let requests=0;
+    // An old client queues immediately and only listens when holding the lock.
+    f.bus.add({listeners:[(event:any)=>{
+      if(event.data.type==='request-control'){requests++;release?.();}
+    }]});
+    void f.locks.request('project',{},()=>new Promise<void>(r=>{release=r;}));
+    const b=f.client();await tick();
+    b.api.useHere();
+    await tick();await tick();await tick();
+    assert.equal(a.states.at(-1),'waiting');
+    assert.equal(b.states.at(-1),'ready');
+    assert.equal(requests,2);
   } finally {f.close();}
 });

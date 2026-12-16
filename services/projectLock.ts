@@ -12,6 +12,7 @@ export function projectLock({name,locks,channel,onState,beforeRelease,afterAcqui
   let stopped=false,owned=false,ready=false,transferring=false,waiting=false;
   let pending:AbortController|undefined, release:(()=>void)|undefined;
   let timer:ReturnType<typeof setTimeout>|undefined;
+  let reminder:ReturnType<typeof setTimeout>|undefined;
   let error=false;
   const state=(s:LockState,message?:string)=>{if(!stopped)onState(s,message);};
   const schedule=()=>{
@@ -34,6 +35,7 @@ export function projectLock({name,locks,channel,onState,beforeRelease,afterAcqui
         if(!waiting){waiting=true;state('waiting');}
         return;
       }
+      clearTimeout(reminder);
       pending=undefined;owned=true;waiting=false;restore=false;
       state('opening');
       const held=new Promise<void>(resolve=>{release=resolve;});
@@ -53,12 +55,21 @@ export function projectLock({name,locks,channel,onState,beforeRelease,afterAcqui
       if(!stopped&&!error&&waiting&&restore){restore=false;request(true);}
       else schedule();
     });
-    if(explicit)channel.postMessage({type:'request-control'});
+    if(explicit){
+      // A client running the older build can already be queued. If it inherits
+      // the lock instead, ask the new holder to save and release in turn.
+      const ask=()=>{
+        if(stopped || pending!==controller || controller.signal.aborted)return;
+        channel.postMessage({type:'request-control'});
+        reminder=setTimeout(ask,Math.min(retryMs,900));
+      };
+      ask();
+    }
   };
   const listener=async(event:MessageEvent)=>{
     if(stopped)return;
     if(event.data?.type==='transfer-failed'&&!owned&&pending){
-      pending.abort();waiting=true;state('waiting',String(event.data.message));return;
+      restore=false;clearTimeout(reminder);pending.abort();waiting=true;state('waiting',String(event.data.message));return;
     }
     if(event.data?.type!=='request-control'||!owned||transferring)return;
     if(!ready){
@@ -82,10 +93,14 @@ export function projectLock({name,locks,channel,onState,beforeRelease,afterAcqui
   channel.addEventListener('message',listener as EventListener);
   state('opening');request(false);
   return {
-    useHere(){request(true);},
+    useHere(){
+      // Don't lose a click which races a passive ifAvailable check.
+      if(waiting && pending && !pending.signal.aborted){restore=true;return;}
+      request(true);
+    },
     isWriter(){return ready&&!transferring;},
     dispose(){
-      stopped=true;clearTimeout(timer);pending?.abort();release?.();
+      stopped=true;clearTimeout(timer);clearTimeout(reminder);pending?.abort();release?.();
       if(typeof document!=='undefined')document.removeEventListener('visibilitychange',visible);
       channel.removeEventListener('message',listener as EventListener);channel.close();
     }

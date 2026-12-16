@@ -28,7 +28,7 @@ export function mergeProjectCopies(local:Project,remote:Project,baseline?:Projec
  const archivedExams=union((remote.archivedExams || []).filter(x=>!voided.has(x.attemptId || '')),(local.archivedExams || []).filter(x=>!voided.has(x.attemptId || '')),x=>x.attemptId || canonical(x),'unfinished exam');
  const latest={...(local.lastModified>=remote.lastModified?local:remote)};
  // Studying in an older tab must not undo a newly repaired recipe or source map.
- for(const key of ['name','description','questionWritingInstructions','styleExamples','examReferenceFiles','sourcePolicy','registry','blueprint','referenceTotalQuestions','learningObjectivesFiles'] as const) {
+ for(const key of ['name','description','questionWritingInstructions','styleExamples','examReferenceFiles','sourcePolicy','allowOnlineAI','registry','blueprint','referenceTotalQuestions','learningObjectivesFiles'] as const) {
   if(baseline&&canonical(local[key])===canonical(baseline[key]))(latest as any)[key]=remote[key];
  }
  const a=local.activeExam,b=remote.activeExam;

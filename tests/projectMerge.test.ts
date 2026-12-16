@@ -118,3 +118,14 @@ test('withdrawn banks stay withdrawn after stale sync, retain attempts and are o
  const restored=importProject({format:'medexam-project-backup',project:merged},'same-owner','local');
  assert.equal(restored.savedExams![0].retired,true);assert.equal(restored.examHistory.length,1);
 });
+
+test('saving answers in an older tab respects a change to the Gemini setting',()=>{
+ const prior=base();
+ for(const old of [false,true]){
+   const baseline={...prior,allowOnlineAI:old};
+   const local={...baseline,lastModified:'2026-12-16T12:05:00Z'};
+   const remote={...baseline,lastModified:'2026-12-16T12:04:00Z',allowOnlineAI:!old};
+   assert.equal(mergeProjectCopies(local,remote,baseline).allowOnlineAI,!old);
+   assert.equal(mergeProjectCopies({...local,allowOnlineAI:!old},baseline,baseline).allowOnlineAI,!old);
+ }
+});

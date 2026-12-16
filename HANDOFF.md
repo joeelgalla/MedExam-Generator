@@ -2,6 +2,8 @@
 
 ## 2026-12-16 - Project ownership and case review
 
+In a second pass, keeping a legacy client open exposed a handoff where an old queued observer could get the Web Lock ahead of the requesting tab. The requester now repeats the cooperative save request while it is actually queued. Verified one legacy plus two current Chromium tabs, the new owner could retake the exam. Mock account tests used a synthetic account, no external AI calls.
+
 After a tab takes control, observers now check availability without waiting in the lock queue. An explicit handoff still waits for a successful save. An owner refresh gets a short session-scoped recovery marker. Tested using three isolated Chromium tabs including a completed exam and a reload. Check all tabs are using this version when investigating old clients.
 
 Signed-in owners can reach both tutor controls in submitted and historical review even when Gemini is off. Requests remain opt-in. A text-only source pack attaches through Find supporting passages. Matching excerpts are readable locally even with AI disabled. Tutor chat can use general knowledge when no course files match. Browser checks used stubbed AI callbacks, no live paid model request. Completed review displays current explanations for exact matches without changing the snapshot. A different stem, options or key keeps the old explanation.

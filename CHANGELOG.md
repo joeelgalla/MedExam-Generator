@@ -2,6 +2,8 @@
 
 ## 2026-12-16 - Project ownership and case review
 
+Kept explicit handoffs working across older tabs, preserved clicks during a passive check, and protected the project AI preference from stale writes. 124 tests, type check and production build passed. Rechecked tab control using an enabled exam button, saved review in two widths and both tutor actions with a local mock account.
+
 Repaired recurring project lock after handoff and reload. Distinguished opening, waiting, saving and failed reads. Added diagnosis-first teaching and summary-only sheets, and removed the unrelated worked example from review. Added a read-only explanation overlay for old submissions and inline tutor settings with validated source-pack import. Verified 122 automated tests, type checking, production build, isolated three-tab switching, saved Results at 390/1280 px, Progress, and tutor consent with simulated replies.
 
 ## 2026-12-15 - Reference tables and worked comparisons
