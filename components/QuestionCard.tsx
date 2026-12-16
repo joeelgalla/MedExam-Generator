@@ -5,6 +5,8 @@ import { CheckCircle2, XCircle, BrainCircuit, Tag, BookOpen, Flag, Highlighter, 
 import { applyTextMark, emptyMarks, textSegments, type AnnotationTool, type TextMarks } from '../services/textAnnotations';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import ReviewSources from './ReviewSources';
+import { WrittenLesson } from './WrittenLesson';
+import { parseLesson } from '../services/writtenLesson';
 import { ReportQuestionButton } from './QuestionReports';
 import { FlagNoteButton, FlagNoteLine } from './FlagNotes';
 
@@ -129,6 +131,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
         <div className="flex items-center gap-1 print:hidden">
           <Tag className="w-3 h-3" /> {question.metadata.cluster}
         </div></>}
+        {(isSubmitted || !parseLesson(question.explanation)) && <>
         <span className="flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-blue-800 print:hidden"
           title="Cognitive demand recorded for this question; not a difficulty rating">
           <BrainCircuit className="w-3 h-3" /> {cognitiveLabels[question.metadata.cognitiveLevel] || 'Level'} · {question.metadata.cognitiveLevel}
@@ -136,6 +139,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
         <span className="bg-slate-200 px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-semibold print:hidden">
           {question.metadata.subtype.replace(/_/g, ' ')}
         </span>
+        </>}
         {!hideMetadata && question.metadata.isMaintenance && (
           <span
             className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-semibold print:hidden"
@@ -237,9 +241,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
                 
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 animate-fadeIn">
                     <h4 className="text-sm font-bold text-slate-900 mb-2">Explanation</h4>
-                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                    {question.explanation}
-                    </p>
+                    <WrittenLesson question={question} answer={selectedOption} standalone={hideMetadata} />
                     {/* Sources, objectives and the tutor stay folded until asked for */}
                     <div className="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-start gap-x-3 gap-y-2">
                         <div className="flex-1 min-w-[12rem]"><ReviewSources question={question}/></div>

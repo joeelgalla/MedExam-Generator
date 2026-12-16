@@ -3,6 +3,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ExamAttempt, ExamQuestion, ChatMessage, ObjectiveRegistry } from '../types';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import ReviewSources from './ReviewSources';
+import { WrittenLesson, TopicSheet } from './WrittenLesson';
+import { parseLesson } from '../services/writtenLesson';
 import { ReportQuestionButton } from './QuestionReports';
 import { FlagNoteLine } from './FlagNotes';
 import {studyItemKey} from '../services/objectiveCoverage';
@@ -28,6 +30,7 @@ import {
 } from 'lucide-react';
 
 interface AnalyticsDashboardProps {
+  onlineTutor?: boolean;
   history: ExamAttempt[];
   registry?: ObjectiveRegistry;
   // Deep Dive + AI Tutor chat handlers — required so the Review Questions tab
@@ -94,6 +97,7 @@ const formatRecord = (record: Record<string, PerformanceMetric>): [string, Perfo
   Object.entries(record).map(([k, v]) => [k, finalizeMetric(v)]);
 
 interface ReviewItem {
+  sheet?: string;
   attemptId: string;
   attemptDate: string;
   question: ExamQuestion;
@@ -107,6 +111,7 @@ type ReviewFilter = 'needs-review' | 'wrong' | 'flagged' | 'all';
 // Expanded review row — its own component so it can own a stable `contentRef`
 // that scopes the QuestionTutorPanel's "Ask about this" selection detection.
 interface ReviewRowExpandedProps {
+  onlineTutor: boolean;
   item: ReviewItem;
   userAnswerText: string;
   correctText: string;
@@ -114,7 +119,7 @@ interface ReviewRowExpandedProps {
   onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<string>;
 }
 
-const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend }) => {
+const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend, onlineTutor }) => {
   const contentRef = useRef<HTMLDivElement>(null);
 
   return (
@@ -155,25 +160,26 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
       {item.question.explanation && (
         <div className="bg-white border border-slate-200 rounded-md p-3">
           <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Explanation</div>
-          <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{item.question.explanation}</p>
+          <WrittenLesson question={item.question} answer={item.userAnswer}/>
         </div>
       )}
+      <TopicSheet text={item.sheet} />
       {/* Sources, objectives and the Deep Dive + AI Tutor (same as the post-submit QuestionCard), folded until asked for */}
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="flex-1 min-w-[12rem]"><ReviewSources question={item.question} showSourceDocument /></div>
-        <QuestionTutorPanel
+        {onlineTutor && <QuestionTutorPanel
           question={item.question}
           onDeepDive={onDeepDive}
           onChatSend={onChatSend}
           contentRef={contentRef}
-        />
+        />}
         <ReportQuestionButton question={item.question} where="progress" selectedOption={item.userAnswer || null} attemptId={item.attemptId} />
       </div>
     </div>
   );
 };
 
-const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, registry, onDeepDive, onChatSend }) => {
+const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, registry, onDeepDive, onChatSend, onlineTutor = true }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'objectives' | 'sources' | 'review'>('overview');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('needs-review');
   const [reviewSearch, setReviewSearch] = useState('');
@@ -208,9 +214,11 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
     const out: ReviewItem[] = [];
     history.forEach(attempt => {
       const flagSet = new Set(attempt.flaggedQuestions || []);
+      const sheet = parseLesson(attempt.questions[0]?.explanation)?.sheet;
       attempt.questions.forEach(q => {
         const userAnswer = attempt.answers[q.id];
         out.push({
+          sheet,
           attemptId: attempt.id,
           attemptDate: attempt.date,
           question: q,
@@ -858,6 +866,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
                         </button>
                         {isExpanded && (
                           <ReviewRowExpanded
+                            onlineTutor={onlineTutor}
                             item={item}
                             userAnswerText={userAnswerText}
                             correctText={correctText}

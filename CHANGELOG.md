@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 - Guided review for written lessons
+
+Added opt-in lessons to submitted results and historical review. Students see their choice first, compare all four reasons, switch between one question, missed or flagged questions and the full list, and step through the worked example. Older explanations still display as plain text. Guided questions hide levels and subtypes while answering. Progress now respects the project's online tutor setting. No schema change.
+
 ## 2026-11-09 - Fixes from the Fable audit
 
 Sets rewritten since an attempt show "Changed since your score" instead of Done; one-line timer on phones and no floating Feedback button over questions; amber "Unanswered"; "Results: {set}" header; one "Finish exam" label; reports keyed per set; model lines in README and AGENTS corrected; CI added. 113 tests, typecheck and build pass.

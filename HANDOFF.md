@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-15 - Post-submit teaching
+
+The shared renderer is in components/WrittenLesson.tsx. Source decks and teaching content stay out of this repository. services/writtenLesson.ts reads optional labelled paragraphs in the existing explanation field, with the shared topic sheet and worked example on question one. Plain text remains readable on older clients. tests/writtenLesson.test.ts has a synthetic example. The guided view lives on the main project page. In Progress the sheet belongs to the original attempt. A local browser check used synthetic data at 390 and 1280 pixels, including a flagged correct answer, a blank and an incorrect answer. Type checking, 115 tests and the production build passed.
+
 ## 2026-11-09 - Fixes from the Fable 5.2 audit (deployed)
 
 Joe: "if you spotted an issue, then fix it". From `Fable full audit.md` (Clerkship review folder, 2026-11-09):

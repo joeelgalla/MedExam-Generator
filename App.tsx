@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ExamQuestion, Project, BlueprintSection, ChatMessage } from './types';
 import QuestionCard from './components/QuestionCard';
+import { GuidedReview } from './components/WrittenLesson';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import ObjectiveCoveragePanel from './components/ObjectiveCoveragePanel';
 import ProjectList from './components/ProjectList';
@@ -716,7 +717,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             <div className="animate-fadeIn print:hidden">
                 <h2 className="text-2xl font-bold text-slate-900 mb-6">Performance Analytics: {activeProject.name}</h2>
                 <ObjectiveCoveragePanel project={activeProject} onGenerate={()=>{void updateActiveProject({...activeProject,activeExam:{...activeProject.activeExam,practiceMode:'targeted',selectedSectionIds:undefined}});setActiveTab('generate');}}/>
-                <AnalyticsDashboard registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
+                <AnalyticsDashboard onlineTutor={allowsOnlineAI(activeProject)} registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
             </div>
         )}
 
@@ -793,24 +794,27 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             {/* Question List */}
             {activeExam.questions.length > 0 && !loading && (
             <div className="space-y-6 animate-slideUp print:space-y-8">
-                {activeExam.questions.map((q, index) => (
-                <QuestionCard 
-                    key={`${activeExam.attemptId || activeExam.examId || ''}-${q.metadata.itemId || q.id || index}`}
-                    question={q} 
-                    index={index} 
-                    selectedOption={activeExam.userAnswers[q.id] || null}
-                    isFlagged={(activeExam.flaggedQuestions || []).includes(q.id)}
-                    onSelectOption={(opt) => !otherTab && handleOptionSelect(q.id, opt)}
-                    onToggleFlag={() => !otherTab && handleToggleFlag(q.id)}
-                    onDeepDive={handleDeepDive}
-                    onChatSend={handleChatSend}
-                    isSubmitted={activeExam.status === 'completed'}
-                    hideMetadata={activeExam.status!=='completed'}
-                    interactionDisabled={otherTab}
-                    privatePractice={!allowsOnlineAI(activeProject)}
-                />
-                ))}
-                
+                <GuidedReview key={activeExam.attemptId || activeExam.examId} questions={activeExam.questions}
+                    answers={activeExam.userAnswers} flagged={activeExam.flaggedQuestions || []} submitted={activeExam.status === 'completed'}>
+                  {(q, index) => (
+                    <QuestionCard
+                        key={`${activeExam.attemptId || activeExam.examId || ''}-${q.metadata.itemId || q.id || index}`}
+                        question={q}
+                        index={index}
+                        selectedOption={activeExam.userAnswers[q.id] || null}
+                        isFlagged={(activeExam.flaggedQuestions || []).includes(q.id)}
+                        onSelectOption={(opt) => !otherTab && handleOptionSelect(q.id, opt)}
+                        onToggleFlag={() => !otherTab && handleToggleFlag(q.id)}
+                        onDeepDive={handleDeepDive}
+                        onChatSend={handleChatSend}
+                        isSubmitted={activeExam.status === 'completed'}
+                        hideMetadata={activeExam.status!=='completed'}
+                        interactionDisabled={otherTab}
+                        privatePractice={!allowsOnlineAI(activeProject)}
+                    />
+                    )}
+                </GuidedReview>
+
                 {/* Answer Key for Print */}
                 {activeExam.status==='completed' && <div className="hidden print:block break-before-page">
                     <h2 className="text-2xl font-bold mb-6 border-b-2 border-black pb-2">Answer Key & Explanations</h2>
