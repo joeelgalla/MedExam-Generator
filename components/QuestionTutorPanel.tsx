@@ -1,3 +1,4 @@
+import { rememberVisibleTutor, tutorKey, tutorSession, type TutorSender } from '../services/tutorSession';
 import type { TutorReply } from '../types';
 import { ReviewAccess, ReviewSetup } from './ReviewAccess';
 import { OpenPdf, PdfAccess, PdfStatus, MatchedPdf } from './PdfAccess';
@@ -7,10 +8,40 @@ import { ExamQuestion, ChatMessage } from '../types';
 import { BookOpen, Search, Loader2, MessageSquare, Send, Sparkles, X } from 'lucide-react';
 
 const AnswerMarkdown=React.lazy(()=>import('./AssistantText'));
-function AssistantText({text}:{text:string}){
-  return <React.Suspense fallback={<span className="text-sm text-slate-500">Formatting answer…</span>}>
-    <AnswerMarkdown text={text}/>
-  </React.Suspense>;
+// A stale asset URL after a deployment must not take down the review.
+class AnswerBoundary extends React.Component<{text:string;children:React.ReactNode}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    return this.state.failed
+      ? <p className="whitespace-pre-wrap break-words text-sm">{this.props.text}</p>
+      : this.props.children;
+  }
+}
+const AssistantText=React.memo(function AssistantText({text}:{text:string}){
+  return <AnswerBoundary text={text}>
+    <React.Suspense fallback={<span className="text-sm text-slate-500">Formatting answer…</span>}>
+      <AnswerMarkdown text={text}/>
+    </React.Suspense>
+  </AnswerBoundary>;
+});
+
+function Waiting({started,stop}:{started:number;stop:()=>void}) {
+  const elapsed=()=>Math.max(0,Math.floor((Date.now()-started)/1000));
+  const [seconds,setSeconds]=useState(elapsed);
+  useEffect(()=>{
+    const id=setInterval(()=>setSeconds(elapsed()),1000);
+    return ()=>clearInterval(id);
+  },[started]);
+  return <div className="py-3 text-sm text-slate-600">
+    <div className="flex items-center gap-2">
+      <Loader2 size={15} className="animate-spin shrink-0"/>
+      <span>Waiting for tutor</span>
+      <span className="tabular-nums" aria-hidden="true">{seconds}s</span>
+      <button type="button" className="ml-auto text-indigo-700 font-medium" onClick={stop}>Stop waiting</button>
+    </div>
+    {seconds>=8 && <p className="mt-1 text-xs">You can keep reviewing or type your next question.</p>}
+  </div>;
 }
 
 function ModelLabel({reply}:{reply:TutorReply}){
@@ -26,7 +57,8 @@ function ModelLabel({reply}:{reply:TutorReply}){
 interface Props {
   question: ExamQuestion;
   onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
+  onChatSend: TutorSender;
+  attemptId?: string;
   // Container ref where text selections should trigger the "Ask about this"
   // popup. Must wrap the question content (vignette, lead-in, options,
   // explanation) AND this panel. Selections inside this panel's own chat
@@ -34,11 +66,11 @@ interface Props {
   contentRef: React.RefObject<HTMLElement | null>;
 }
 
-const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend, contentRef }) => {
+const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend, contentRef, attemptId }) => {
   const access = React.useContext(ReviewAccess);
   const [showFiles,setShowFiles] = useState(false);
   const [setup,setSetup] = useState<'chat'|'sources'|null>(null);
-  const files = access?.files(question);
+  const files = React.useMemo(()=>access?.files(question),[access,question]);
   const reader=React.useContext(PdfAccess);
   const cited=reader && pagesForItem(reader.index,question.metadata.itemId);
   function fileOrder(id:string) {
@@ -55,20 +87,26 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
   const deepDiveContent=analysis?.text;
   const [deepDiveError, setDeepDiveError] = useState<string | null>(null);
 
-  // The chat stays closed until asked for, so a reviewed question shows its
-  // explanation first. Closing it keeps the conversation.
-  const [chatOpen, setChatOpen] = useState(false);
-  const focusChatOnOpen = useRef(false);
-
-  // Chat state (ephemeral — lost on reload; not persisted to Supabase).
-  const [chatMessages, setChatMessages] = useState<(ChatMessage & TutorReply)[]>([]);
-  const [pending,setPending]=useState('');
-  const [chatError,setChatError]=useState('');
-  const [chatInput, setChatInput] = useState<string>('');
-  const [isSending, setIsSending] = useState(false);
+  const key=tutorKey(access?.tutorScope,question,attemptId);
+  const thread=React.useMemo(()=>tutorSession(key),[key]);
+  const {open:chatOpen,messages:chatMessages,draft:chatInput,pending,failed,error:chatError,unsaved} =
+    React.useSyncExternalStore(thread.subscribe,thread.snapshot,thread.snapshot);
+  useEffect(()=>{if(allowed) thread.resume();},[allowed,thread]);
+  const focusChatOnOpen=useRef(false);
+  const isSending=!!pending;
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const chatPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(()=>{
+    if(!allowed || !chatOpen || !key)return;
+    const remember=()=>{
+      const rect=chatPanelRef.current?.getBoundingClientRect();
+      if(rect && rect.height && rect.bottom>0 && rect.top<window.innerHeight)rememberVisibleTutor(key);
+    };
+    window.addEventListener('pagehide',remember);
+    return ()=>window.removeEventListener('pagehide',remember);
+  },[key,allowed,chatOpen]);
 
   // Floating "Ask about this" popup. Uses viewport-fixed positioning so it
   // works regardless of container overflow/scroll.
@@ -132,9 +170,9 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
     if (allowed && setup==='chat') {
       setSetup(null);
       focusChatOnOpen.current=true;
-      setChatOpen(true);
+      thread.toggle(true);
     }
-  },[allowed,setup]);
+  },[allowed,setup,thread]);
 
   const handleDeepDiveClick = async () => {
     if (!allowed || count===0) { setSetup('sources'); return; }
@@ -152,39 +190,18 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
     }
   };
 
-  const handleSendChat = async (overrideText?: string) => {
-    const text = (overrideText ?? chatInput).trim();
-    if (!text || isSending) return;
-
-    const newUser: ChatMessage = { role: 'user', text };
-    const existing = chatMessages;
-
-    setChatError('');
-    setPending(text);
-    setChatInput('');
-    setIsSending(true);
-
-    // Deep Dive output (if present) is surfaced to the tutor as the first
-    // assistant turn so follow-ups have the same context the student sees.
-    const historyForBackend: ChatMessage[] = [
-      ...(deepDiveContent ? [{ role: 'assistant' as const, text: deepDiveContent }] : []),
-      ...existing.map(({role,text})=>({role,text})),
+  const handleSendChat = (overrideText?:string) => {
+    const text=(overrideText ?? chatInput).trim();
+    if (!allowed || !text || isSending) return;
+    const history: ChatMessage[] = [
+      ...(deepDiveContent ? [{role:'assistant' as const,text:deepDiveContent}] : []),
+      ...chatMessages.map(({role,text})=>({role,text})),
     ];
-
-    try {
-      const reply = await onChatSend(question, historyForBackend, text);
-      setChatMessages(prev=>[...prev,newUser,{...reply,role:'assistant'}]);
-    } catch(error) {
-      setChatError(error instanceof Error?error.message:'Unable to reach the tutor.');
-      setChatInput(text);
-    } finally {
-      setPending('');
-      setIsSending(false);
-    }
+    thread.send(text,request=>onChatSend(question,history,text,request));
   };
 
   const handleChatKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (!isSending && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void handleSendChat();
     }
@@ -195,9 +212,9 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
     const selText = selectionPopup.text;
     setSelectionPopup(null);
     window.getSelection()?.removeAllRanges();
-    setChatInput(`What is the significance of "${selText}" in this question?`);
+    thread.edit(`What is the significance of "${selText}" in this question?`);
     if (chatOpen) setTimeout(() => chatInputRef.current?.focus(), 0);
-    else { focusChatOnOpen.current = true; setChatOpen(true); }
+    else { focusChatOnOpen.current = true; thread.toggle(true); }
   };
 
   return (
@@ -213,7 +230,7 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
         <button type="button"
           onClick={()=>{
             if(!allowed){setSetup('chat');return;}
-            setSetup(null);focusChatOnOpen.current=!chatOpen;setChatOpen(!chatOpen);
+            setSetup(null);focusChatOnOpen.current=!chatOpen;thread.toggle(!chatOpen);
           }}
           aria-expanded={chatOpen}
           className="flex items-center gap-2 px-3 py-2 bg-indigo-50 text-indigo-800 text-sm font-medium rounded-lg hover:bg-indigo-100 border border-indigo-200"
@@ -269,15 +286,20 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
         </div>
       )}
 
-      {allowed && chatOpen && <section ref={chatPanelRef} aria-label="AI tutor"
+      {allowed && chatOpen && <section ref={chatPanelRef} aria-label="AI tutor" data-tutor-question={question.id}
         className="basis-full w-full min-w-0 mt-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden print:hidden">
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-100">
+        <div className="flex items-center gap-2 px-3 py-3 border-b border-slate-100">
           <MessageSquare size={17} className="text-indigo-700"/>
           <h5 className="font-semibold text-slate-900 text-sm">AI Tutor</h5>
-          <span className="text-xs text-slate-500">{count ? count+' study '+(count===1?'file':'files') : 'General knowledge'}</span>
-          <button type="button" onClick={()=>setChatOpen(false)} aria-label="Close the AI tutor" title="Close (keeps the conversation)"
+          <span className="text-xs text-slate-500">{count ? count+(count===1?' file':' files') : 'General knowledge'}</span>
+          <div className="ml-auto flex items-center gap-2">
+          {(chatMessages.length>0 || chatInput || pending) && <button type="button" className="text-xs text-slate-600 underline"
+            onClick={()=>{if(window.confirm('Clear this tutor conversation and draft from this tab?'))thread.clear();}}>Clear chat</button>}
+          <button type="button" onClick={()=>thread.toggle(false)} aria-label="Close the AI tutor" title="Close (keeps the conversation)"
             className="ml-auto p-1 rounded text-slate-500 hover:bg-slate-100"><X size={17}/></button>
+          </div>
         </div>
+        {unsaved && <p role="alert" className="m-3 text-sm text-amber-900">Tab storage is unavailable. Copy your question before refreshing.</p>}
         {!chatMessages.length && !pending && <p className="px-4 pt-3 text-sm text-slate-600">
           {count===0?'No study files match. The tutor can explain the case using general knowledge.':'Ask about this case or select text in the question to ask about a phrase.'}
         </p>}
@@ -295,25 +317,27 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
               </div>
             )}
             {pending && <div className="pt-3">
-              <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl bg-indigo-50 text-indigo-950 px-4 py-2.5 text-sm">{pending}</p>
-              <p className="flex items-center gap-2 text-sm text-slate-600 py-3"><Loader2 size={15} className="animate-spin"/> Thinking…</p>
+              <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl bg-indigo-50 text-indigo-950 px-4 py-2.5 text-sm">{pending.text}</p>
+              <Waiting started={pending.started} stop={()=>thread.stop()}/>
             </div>}
           </div>}
         {chatError && <div className="m-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="alert">
-          {chatError} <button type="button" className="underline font-medium" onClick={()=>void handleSendChat()}>Retry</button>
+          {failed && failed!==chatInput && <p className="mb-1 break-words whitespace-pre-wrap">{failed}</p>}
+          {chatError} <button type="button" className="underline font-medium" onClick={()=>handleSendChat(failed)}>Retry</button>
         </div>}
         <div className="m-3 flex items-end gap-2 rounded-xl border border-slate-300 p-2 focus-within:ring-2 focus-within:ring-indigo-500">
           <textarea aria-label="Question for the AI tutor" ref={chatInputRef} value={chatInput}
-            onChange={e=>{setChatInput(e.target.value);setChatError('');}} onKeyDown={handleChatKeyDown}
-            placeholder="Ask a question about this case…" rows={2}
+            onChange={e=>thread.edit(e.target.value)} onKeyDown={handleChatKeyDown}
+            placeholder={isSending?"Draft your next question…":"Ask a question about this case…"} rows={2}
             className="min-w-0 flex-1 p-1.5 text-base sm:text-sm bg-white text-slate-900 outline-none resize-y"
-            disabled={isSending}/>
+            />
           <button type="button" onClick={()=>void handleSendChat()} aria-label="Send tutor message"
             disabled={isSending || !chatInput.trim()}
             className="p-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:bg-slate-300">
             <Send size={17}/>
           </button>
         </div>
+        {!unsaved && key && <p className="mx-3 mb-3 text-xs text-slate-500">Saved in this tab · Cleared on sign-out</p>}
       </section>}
 
 

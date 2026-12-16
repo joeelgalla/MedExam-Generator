@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 - Tutor refresh recovery
+
+Saved questions before sending, retained drafts and completed conversations across same-tab refreshes, and restored the visible tutor on reload. Added reconnection to an in-flight reply where supported, a wait timer, an editable follow-up field, stop, explicit retry and clear controls. Added a plain-text fallback if reply formatting fails. Sign-out clears the tab's tutor history.
+
 ## 2026-12-16 - Gemini 4 and passage navigation
 
 Restricted AI routes to Neon and Hydrogen. Neon handles chat, source analysis and question writing by default. Hydrogen checks the answers, reads images and transcribes media. A Neon access refusal can switch once to Hydrogen. Added model labels, generation notices and tests for routing, refusals and error handling.

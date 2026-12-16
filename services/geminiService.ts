@@ -1,3 +1,4 @@
+import { requestTutorReply, type TutorRequest } from './tutorRequest';
 import type { TutorReply } from '../types';
 
 import { UploadedFile, ExamQuestion, DifficultyLevel, BlueprintSection, ExamAttempt, PracticeMode, ChatMessage } from '../types';
@@ -83,22 +84,12 @@ export const sendChatMessage = async (
   files: UploadedFile[],
   history: ChatMessage[],
   userMessage: string,
+  request: TutorRequest,
 ): Promise<TutorReply> => {
-  try {
-    const response = await fetch('/api/chat', {
-      method: 'POST',
-      headers: await aiHeaders(),
-      body: JSON.stringify({ question, files, history, userMessage }),
-    });
-
-    const data = await readAIResponse(response);
-    if (!response.ok) {
-      throw new Error(data.error || 'Unable to send message.');
-    }
-    return tutorReply(data, files);
-  } catch (error) {
-    throw error instanceof Error ? error : new Error('Unable to reach the chat service.');
-  }
+  const { Authorization } = await aiHeaders();
+  return requestTutorReply(request, {
+    authorization: Authorization, body: JSON.stringify({ question, files, history, userMessage }),
+  });
 };
 
 // Both built-in generation and the external packet use the same project recipe.

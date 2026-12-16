@@ -1,4 +1,6 @@
 import type { TutorReply } from './types';
+import {clearTutorSessions,takeVisibleTutor} from './services/tutorSession';
+import type {TutorRequest} from './services/tutorRequest';
 import { reviewView } from './services/writtenLesson';
 import { attemptReview } from './services/examStatus';
 import { ReviewAccess } from './components/ReviewAccess';
@@ -87,6 +89,7 @@ function App() {
   const [aiCheck,setAICheck]=useState(0);
   const [pendingImport,setPendingImport]=useState<unknown|null>(null);
   const workspaceHeader=useRef<HTMLElement>(null);
+  const returnToTutor=useRef<number|null>(null);
   const [page, setPage] = useState<WorkspacePage>({tab:'overview'});
   const {tab:activeTab, reviewId} = page;
   // Reviewing history is navigation, never a change to saved exam state.
@@ -129,6 +132,7 @@ function App() {
 
 
       } else {
+        clearTutorSessions();
         setIsAuthenticated(false);
         setCurrentUser(null);
         setCurrentUserId(null);
@@ -196,7 +200,17 @@ function App() {
     window.addEventListener('popstate',followHistory);
     return ()=>window.removeEventListener('popstate',followHistory);
   },[]);
-  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[activeTab,reviewId,activeProject?.id]);
+  useEffect(()=>{
+    const question=returnToTutor.current;
+    if(question!=null && reviewId){
+      returnToTutor.current=null;
+      const frame=requestAnimationFrame(()=>{
+        document.querySelector('[data-tutor-question="'+question+'"]')?.scrollIntoView({block:'center'});
+      });
+      return ()=>cancelAnimationFrame(frame);
+    }
+    window.scrollTo({top:0,behavior:'instant'});
+  },[activeTab,reviewId,activeProject?.id]);
 
 
 
@@ -256,6 +270,7 @@ function App() {
   };
 
   const handleLogout = async () => {
+    clearTutorSessions();
     logEvent('feature_used', { feature: 'logout' });
     await supabase.auth.signOut();
     setIsAuthenticated(false);
@@ -279,7 +294,15 @@ function App() {
       const localId=new URLSearchParams(window.location.search).get('localProject');
       const requested=loadedProjects.find(p=>p.id===requestedId) || (localId?(await cachedProjects('local')).find(p=>p.id===localId):undefined);
       if(requested){
-        const id=new URLSearchParams(window.location.search).get('review');
+        const url=new URL(window.location.href);
+        const resume=takeVisibleTutor(userId,requested.id,requested.examHistory);
+        if(resume && requested.id===requestedId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload'){
+          url.searchParams.set('review',resume.attemptId);
+          url.searchParams.set('question',String(resume.number));
+          window.history.replaceState({},'',url);
+          returnToTutor.current=resume.questionId;
+        }
+        const id=url.searchParams.get('review');
         setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
         projectRef.current=requested;setActiveProject(requested);setSaveMessage(localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');
       }
@@ -392,12 +415,12 @@ function App() {
       return await getQuestionSourceAnalysis(question, allFiles);
   };
 
-  // Per-question tutor chat. Ephemeral — chat state lives inside QuestionCard and
-  // is lost on page reload. Full history is sent to the backend each turn.
+  // Tutor sessions are tab-local. Only an explicit send starts a model request.
   const handleChatSend = async (
     question: ExamQuestion,
     history: ChatMessage[],
     userMessage: string,
+    request: TutorRequest,
   ): Promise<TutorReply> => {
       if (!activeProject) throw new Error("No active project.");
 
@@ -406,7 +429,7 @@ function App() {
       if(!aiAllowed()) throw new Error('AI is unavailable. You can still read the original pages.');
       const allFiles = questionSources(activeProject,question);
 
-      return await sendChatMessage(question, allFiles, history, userMessage);
+      return await sendChatMessage(question, allFiles, history, userMessage, request);
   };
 
   const handleOptionSelect = (questionId: number, option: string) => {
@@ -759,6 +782,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
           reviewing={activeTab==='analytics' || (activeTab==='exam' && activeExam.status==='completed')}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
+          tutorScope:{userId:currentUserId!,projectId:activeProject.id,attemptId:activeExam.attemptId},
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
           files:q=>questionSources(activeProject,q),materials:()=>setActiveTab('materials'),
           enable:()=>{const p=projectRef.current;if(p?.id===activeProject.id)void updateActiveProject({...p,allowOnlineAI:true},true);},

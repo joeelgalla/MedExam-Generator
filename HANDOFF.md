@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-16 - Tutor refresh recovery
+
+Tutor drafts and chat messages stay in session storage scoped to the account, project, submitted attempt and item. Results and Progress share the same session. Clear sessions on sign-out and keep this state out of cloud projects, reports and exports.
+
+The optional worker at `/tutor/replies.js` sends one explicit tutor request and can reconnect a refreshed tab to a pending reply by ID. It has no fetch interception or disk cache. A missing reply always requires manual retry. Test reload while waiting with a separate draft, with and without a worker. Test rendering with a failed Markdown chunk too. Use simulated responses so testing does not submit real materials.
+
 ## 2026-12-16 - Model selection and cited pages
 
 The only generation models are Gemini 4 Neon and Hydrogen. Writing uses the writer setting. Chat and source analysis use the tutor setting. Both default to Neon. A model-specific access error can switch once to Hydrogen with the same credentials and remaining time. Keep OCR, transcription and the separate blind check on Hydrogen. The earlier single-model routing is superseded. Availability of one Google product or key does not establish access for another service account.

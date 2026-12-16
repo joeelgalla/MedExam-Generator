@@ -1,7 +1,8 @@
+import type { TutorSender } from '../services/tutorSession';
 import type { TutorReply } from '../types';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { ExamAttempt, ExamQuestion, ChatMessage, ObjectiveRegistry } from '../types';
+import { ExamAttempt, ExamQuestion, ObjectiveRegistry } from '../types';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import { CaseText } from './CaseText';
 import ReviewSources from './ReviewSources';
@@ -40,7 +41,7 @@ interface AnalyticsDashboardProps {
   // can offer source verification and follow-up chat on past questions. Same
   // handlers used by the post-submit QuestionCard view.
   onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
+  onChatSend: TutorSender;
 }
 
 interface PerformanceMetric {
@@ -120,7 +121,7 @@ interface ReviewRowExpandedProps {
   userAnswerText: string;
   correctText: string;
   onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
+  onChatSend: TutorSender;
 }
 
 const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend, onlineTutor, onReview }) => {
@@ -172,6 +173,7 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="flex-1 min-w-[12rem]"><ReviewSources question={item.question} showSourceDocument /></div>
         {onlineTutor && <QuestionTutorPanel
+          attemptId={item.attemptId}
           question={item.question}
           onDeepDive={onDeepDive}
           onChatSend={onChatSend}

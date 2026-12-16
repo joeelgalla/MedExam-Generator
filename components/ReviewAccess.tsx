@@ -1,7 +1,9 @@
 import React, { createContext, useState } from 'react';
 import type { ExamQuestion, UploadedFile } from '../types';
+import type { TutorScope } from '../services/tutorSession';
 
 type Access = {
+  tutorScope?: TutorScope;
   enabled: boolean;
   disabled: boolean;
   enable: () => void;

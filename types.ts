@@ -167,7 +167,7 @@ export interface GenerationConfig {
   model: string;
 }
 
-// Per-question tutor chat. Ephemeral (in-memory only, not persisted) — see AGENTS.md.
+// Tutor conversations stay in the signed-in tab, separate from saved exam data.
 export interface TutorReply {
   text: string;
   model?: string;

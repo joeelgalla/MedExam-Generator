@@ -1,7 +1,8 @@
+import type { TutorSender } from '../services/tutorSession';
 import type { TutorReply } from '../types';
 
 import React, { useState, useRef } from 'react';
-import { ExamQuestion, ChatMessage } from '../types';
+import { ExamQuestion } from '../types';
 import { CheckCircle2, XCircle, BrainCircuit, Tag, BookOpen, Flag, Highlighter, RefreshCw, Strikethrough, Eraser } from 'lucide-react';
 import { applyTextMark, emptyMarks, textSegments, type AnnotationTool, type TextMarks } from '../services/textAnnotations';
 import QuestionTutorPanel from './QuestionTutorPanel';
@@ -22,7 +23,7 @@ interface QuestionCardProps {
   onSelectOption: (option: string) => void;
   onToggleFlag: () => void;
   onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
+  onChatSend: TutorSender;
   isSubmitted: boolean;
   privatePractice?: boolean;
   hideMetadata?: boolean;
