@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-16 - Reopening individual submissions
+
+The exam library opens the latest linked submission on a completed card. Previous attempts opens a specific submission, including old attempts with no confident match to a bank. Links use the existing project query parameter and a review parameter containing the attempt ID. A signed-in user still needs access to the project. Selecting a review only changes navigation. Do not pass its display copy to persistence.
+
+Checks used an isolated account fixture, intercepted tutor responses and local Chromium at 390 and 1200 px. Refresh after submission now stays on the results page. Choose Back to exams before checking library actions in a tab handoff test. No live inference was requested.
+
 ## 2026-12-16 - Project ownership and case review
 
 In a second pass, keeping a legacy client open exposed a handoff where an old queued observer could get the Web Lock ahead of the requesting tab. The requester now repeats the cooperative save request while it is actually queued. Verified one legacy plus two current Chromium tabs, the new owner could retake the exam. Mock account tests used a synthetic account, no external AI calls.

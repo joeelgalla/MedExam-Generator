@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import type {ExamAttempt,ExamQuestion,SavedExam} from '../types.ts';
-import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt} from '../services/examStatus.ts';
+import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt,attemptReview} from '../services/examStatus.ts';
 
 // Synthetic IDs only. The shapes mirror a bank where later sets reuse
 // questions from earlier ones.
@@ -41,6 +41,35 @@ test('the active exam names its own attempt, and the latest attempt per set wins
   assert.equal(latest.get('B')?.id,'current');
 });
 
+test('a selected submission has its own answers, flags and score, and does not replace an in-progress exam',()=>{
+  const newer={...attempt('second',['x','y'],2),date:'2026-02-18T20:00:00Z',answers:{1:'A',2:'B'}};
+  const older={...attempt('first',['x','y'],1),answers:{1:'C'},flaggedQuestions:[1,2]};
+  const s=source([exam('one',['x','y']),exam('other',['a'])],[newer,older],
+    {status:'active',examId:'other',attemptId:'running',questions:questions(['a']),userAnswers:{1:'D'},endsAt:99999});
+  const before=structuredClone(s);
+  const review=attemptReview(s,'first')!;
+  assert.equal(latestAttemptByExam(s).get('one')?.id,'second');
+  assert.deepEqual(review.attempts.map(a=>a.id),['second','first']);
+  assert.equal(review.attempt.score,1);
+  assert.equal(review.exam.title,'Synthetic one');
+  assert.equal(review.exam.status,'completed');
+  assert.equal(review.exam.attemptId,'first');
+  assert.equal(review.exam.endsAt,undefined);
+  assert.deepEqual(review.exam.userAnswers,{1:'C'});
+  assert.deepEqual(review.exam.flaggedQuestions,[1,2]);
+  assert.equal(attemptReview(s,'running'),null);
+  assert.equal(attemptReview(s,'missing'),null);
+  assert.deepEqual(s,before);
+});
+
+test('explicit exam ID resolves identical banks while ambiguous old attempts remain reviewable by ID',()=>{
+  const s=source([exam('one',['x']),exam('two',['x'])],[{...attempt('saved',['x']),examId:'two'},attempt('old',['x'])]);
+  assert.equal(attemptReview(s,'saved')!.exam.examId,'two');
+  assert.equal(attemptReview(s,'old')!.exam.examId,undefined);
+  assert.equal(attemptReview(s,'old')!.attempts.length,1);
+  assert.equal(attemptReview(s,'old')!.exam.questions[0].metadata.itemId,'x');
+});
+
 test('exam cards show which sets are done and previous attempts name their set',async()=>{
   const bundle=await build({stdin:{contents:`
     import React from 'react'; import {renderToStaticMarkup} from 'react-dom/server';
@@ -52,7 +81,7 @@ test('exam cards show which sets are done and previous attempts name their set',
     p.savedExams=[exam('done','Synthetic finished set',['a1','a2','a3','a4']),exam('open','Synthetic open set',['b1','b2','b3','a1']),exam('fresh','Synthetic untouched set',['c1','c2'])];
     p.examHistory=[{id:'att',date:'2026-01-01T12:00:00Z',score:3,totalQuestions:4,answers:{},questions:q(['a1','a2','a3','a4'])}];
     p.archivedExams=[{...emptyExam(),examId:'open',title:'Old synthetic name',questions:q(['b1','b2','b3','a1']),userAnswers:{1:'A',2:'B'},status:'active'}];
-    const props={onUpdate:()=>{},onStart:()=>{},onError:()=>{},onGenerate:()=>{},onResume:()=>{},onMaterials:()=>{},onProgress:()=>{},onActionConsumed:()=>{},disabled:false};
+    const props={onUpdate:()=>{},onStart:()=>{},onError:()=>{},onGenerate:()=>{},onResume:()=>{},onReview:()=>{},onMaterials:()=>{},onProgress:()=>{},onActionConsumed:()=>{},disabled:false};
     export const html=renderToStaticMarkup(<ProjectExamTools {...props} project={p}/>);
   `,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',write:false,packages:'external'});
   const module={exports:{} as Record<string,string>};
@@ -62,6 +91,8 @@ test('exam cards show which sets are done and previous attempts name their set',
   assert.match(html,/1 of 3 done/);
   assert.match(card('Synthetic finished set'),/Done · 3\/4/);
   assert.match(card('Synthetic finished set'),/Retake exam/);
+  assert.match(card('Synthetic finished set'),/Review exam/);
+  assert.doesNotMatch(card('Synthetic untouched set'),/Review exam/);
   assert.match(card('Synthetic finished set'),/action-secondary/);
   assert.doesNotMatch(card('Synthetic finished set'),/seen before|not yet seen/);
   assert.match(card('Synthetic open set'),/Unfinished · 2 answered/);
@@ -73,6 +104,7 @@ test('exam cards show which sets are done and previous attempts name their set',
   const attempts=html.slice(html.indexOf('Previous attempts'));
   assert.match(attempts,/Synthetic finished set/);
   assert.match(attempts,/3\/4 correct/);
+  assert.match(attempts,/<li><button[^>]*>.*?Review/s);
   assert.match(html,/Resume Synthetic open set/,'unfinished attempts use the set\'s current name');
   assert.doesNotMatch(html,/Old synthetic name/);
 });
@@ -92,7 +124,7 @@ test('a set rewritten since the attempt is not counted as done',async()=>{
     const p=importProject({name:'Synthetic rewrite',blueprint:[],referenceTotalQuestions:40,learningObjectivesFiles:[]},'local','local');
     p.savedExams=[{format:'medexam-exam',version:1,examId:'rw',title:'Synthetic rewritten set',durationMinutes:6,instructions:'',questions:q(['a1','a2','a3','a4'],'new')}];
     p.examHistory=[{id:'att',date:'2026-01-01T12:00:00Z',score:3,totalQuestions:4,answers:{},questions:q(['a1','a2','a3','a4'],'old')}];
-    const props={onUpdate:()=>{},onStart:()=>{},onError:()=>{},onGenerate:()=>{},onResume:()=>{},onMaterials:()=>{},onProgress:()=>{},onActionConsumed:()=>{},disabled:false};
+    const props={onUpdate:()=>{},onStart:()=>{},onError:()=>{},onGenerate:()=>{},onResume:()=>{},onReview:()=>{},onMaterials:()=>{},onProgress:()=>{},onActionConsumed:()=>{},disabled:false};
     export const html=renderToStaticMarkup(<ProjectExamTools {...props} project={p}/>);
   `,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',write:false,packages:'external'});
   const module={exports:{} as Record<string,string>};
@@ -100,6 +132,7 @@ test('a set rewritten since the attempt is not counted as done',async()=>{
   const html=module.exports.html.replace(/<!-- -->/g,'');
   assert.match(html,/0 of 1 done/);
   assert.match(html,/Changed since your 3\/4/);
+  assert.match(html,/Review past attempt/);
   assert.match(html,/4 of 4 questions new or rewritten/);
   assert.match(html,/Start exam/);
   assert.doesNotMatch(html,/Done ·|Retake exam/);

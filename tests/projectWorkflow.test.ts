@@ -17,6 +17,10 @@ test('restoring an overdue unfinished exam keeps answers hidden and preserves it
  assert.deepEqual(restored.activeExam.flaggedQuestions,[1]);
  const submitted=submitProjectExam(restored,200000);
  assert.equal(submitted.examHistory[0].date,new Date(200000).toISOString());
+ assert.equal(submitted.examHistory[0].examId,restored.activeExam.examId);
+ const copy=importProject({format:'medexam-project-backup',project:submitted},'local','local');
+ assert.equal(copy.examHistory[0].examId,restored.activeExam.examId);
+ assert.equal(copy.examHistory[0].difficulty,restored.activeExam.difficulty);
  const withdrawn={...p,voidedAttemptIds:['late-attempt']};
  const oldBackup=backup(finishAttempt(s,160000,'time-expired'));
  const skipped=mergePracticeBackup(withdrawn,oldBackup);

@@ -119,13 +119,24 @@ test('withdrawn banks stay withdrawn after stale sync, retain attempts and are o
  assert.equal(restored.savedExams![0].retired,true);assert.equal(restored.examHistory.length,1);
 });
 
+test('study pages added on either device survive a newer answer-only save',()=>{
+ const baseline={...base(),lastModified:'2026-12-16T11:00:00Z',cloudSyncedAt:'2026-12-16T11:00:00Z'};
+ const attached=structuredClone(baseline);
+ attached.blueprint[0].files.push({id:'source',name:'Test page',type:'txt',size:4,content:'text'});
+ attached.lastModified='2026-12-16T11:01:00Z';
+ const newer={...baseline,lastModified:'2026-12-16T11:02:00Z'};
+ assert.deepEqual(mergeProjectCopies(newer,attached,baseline).blueprint,attached.blueprint);
+ assert.deepEqual(mergeProjectCopies(attached,newer,baseline).blueprint,attached.blueprint);
+});
+
 test('saving answers in an older tab respects a change to the Gemini setting',()=>{
  const prior=base();
  for(const old of [false,true]){
-   const baseline={...prior,allowOnlineAI:old};
+   const baseline={...prior,allowOnlineAI:old,lastModified:'2026-12-16T12:03:00Z'};
    const local={...baseline,lastModified:'2026-12-16T12:05:00Z'};
    const remote={...baseline,lastModified:'2026-12-16T12:04:00Z',allowOnlineAI:!old};
    assert.equal(mergeProjectCopies(local,remote,baseline).allowOnlineAI,!old);
    assert.equal(mergeProjectCopies({...local,allowOnlineAI:!old},baseline,baseline).allowOnlineAI,!old);
+   assert.equal(mergeProjectCopies({...baseline,allowOnlineAI:!old},local,baseline).allowOnlineAI,!old);
  }
 });

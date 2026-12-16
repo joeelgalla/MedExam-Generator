@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 
 interface AnalyticsDashboardProps {
+  onReview?: (id:string)=>void;
   onlineTutor?: boolean;
   history: ExamAttempt[];
   registry?: ObjectiveRegistry;
@@ -112,6 +113,7 @@ type ReviewFilter = 'needs-review' | 'wrong' | 'flagged' | 'all';
 // Expanded review row — its own component so it can own a stable `contentRef`
 // that scopes the QuestionTutorPanel's "Ask about this" selection detection.
 interface ReviewRowExpandedProps {
+  onReview?: (id:string)=>void;
   onlineTutor: boolean;
   item: ReviewItem;
   userAnswerText: string;
@@ -120,7 +122,7 @@ interface ReviewRowExpandedProps {
   onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<string>;
 }
 
-const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend, onlineTutor }) => {
+const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend, onlineTutor, onReview }) => {
   const contentRef = useRef<HTMLDivElement>(null);
 
   return (
@@ -174,13 +176,14 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
           onChatSend={onChatSend}
           contentRef={contentRef}
         />}
+        {onReview && <button type="button" className="action-quiet text-blue-700" onClick={()=>onReview(item.attemptId)}>Review full exam</button>}
         <ReportQuestionButton question={item.question} where="progress" selectedOption={item.userAnswer || null} attemptId={item.attemptId} />
       </div>
     </div>
   );
 };
 
-const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, registry, onDeepDive, onChatSend, onlineTutor = true }) => {
+const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, registry, onDeepDive, onChatSend, onReview, onlineTutor = true }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'objectives' | 'sources' | 'review'>('overview');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('needs-review');
   const [reviewSearch, setReviewSearch] = useState('');
@@ -867,6 +870,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
                         </button>
                         {isExpanded && (
                           <ReviewRowExpanded
+                            onReview={onReview}
                             onlineTutor={onlineTutor}
                             item={item}
                             userAnswerText={userAnswerText}

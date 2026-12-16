@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 - Reopen completed exams
+
+Added review on completed cards, dated history rows, a retake selector and a full-exam link from Progress. Saved links reopen the selected submission with its score, answers, flags, notes, explanations, reports, print and export. Future submissions preserve the exam ID and difficulty. Legacy submissions still use item matching. A one-sided source or AI settings change now survives a newer answer save from the same baseline. All 127 tests, type checking, the production build and isolated browser checks passed.
+
 ## 2026-12-16 - Project ownership and case review
 
 Kept explicit handoffs working across older tabs, preserved clicks during a passive check, and protected the project AI preference from stale writes. 124 tests, type check and production build passed. Rechecked tab control using an enabled exam button, saved review in two widths and both tutor actions with a local mock account.

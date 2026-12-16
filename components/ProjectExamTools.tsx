@@ -2,11 +2,11 @@ import React, {useEffect,useRef,useState} from 'react';
 import {ArrowRight,BookOpen,CheckCircle2,Download,FileUp,Play,Share2,Sparkles} from 'lucide-react';
 import type {Project,SavedExam} from '../types';
 import {parseProjectExam,addExam,mergePracticeBackup,downloadText,projectShare,emptyExam} from '../services/projectWorkflow';
-import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt} from '../services/examStatus';
+import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt,newestFirst} from '../services/examStatus';
 import WorkspaceDialog from './WorkspaceDialog';
 
-type Props={project:Project;onUpdate:(p:Project)=>void;onStart:(e:SavedExam)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
-export default function ProjectExamTools({project,onUpdate,onStart,onError,onGenerate,onResume,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
+type Props={project:Project;onUpdate:(p:Project)=>void;onStart:(e:SavedExam)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
+export default function ProjectExamTools({project,onUpdate,onStart,onError,onGenerate,onResume,onReview,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
   useEffect(()=>{if(initialAction)onActionConsumed();},[]);
   const file=useRef<HTMLInputElement>(null),backup=useRef<HTMLInputElement>(null);
   const [dialog,setDialog]=useState<'import'|'share'|null>(initialAction||null);
@@ -16,6 +16,8 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
   const banks=(project.savedExams||[]).filter(e=>!e.retired);
   // Status comes from linking finished attempts to the exam they match; shared bank questions alone do not mark a set done.
   const attemptLinks=linkAttemptsToExams(project),lastAttempt=latestAttemptByExam(project,attemptLinks);
+  const attempts=newestFirst(project.examHistory);
+  const [allAttempts,setAllAttempts]=useState(false);
   const seen=new Set(project.examHistory.flatMap(a=>a.questions.map(q=>q.metadata.itemId)).filter(Boolean));
   const examTitles=new Map((project.savedExams||[]).map(e=>[e.examId,e.title]));
   // A set rewritten since the attempt (more than half its questions new or changed) no longer counts as done.
@@ -49,17 +51,59 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
     {notice&&<p role="status" className="flex items-start gap-2 p-4 rounded-xl bg-blue-50 text-blue-900"><CheckCircle2 className="w-5 h-5 shrink-0"/>{notice}</p>}
     {active&&<section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-5"><div><h3 className="font-semibold">{examTitles.get(project.activeExam.examId||'')||project.activeExam.title||'Your exam'} is in progress</h3><p className="text-sm text-slate-600 mt-1">{Object.keys(project.activeExam.userAnswers).length} of {project.activeExam.questions.length} answered. {project.activeExam.endsAt?'The timer is a guide; only Finish exam submits your answers.':'Your answers are saved.'}</p></div><button className="action-primary" disabled={disabled} onClick={onResume}><Play className="w-4 h-4"/>Continue exam</button><details className="w-full text-sm"><summary className="cursor-pointer text-slate-600">Start something else</summary><p className="my-3">Save this unfinished attempt without scoring it. {project.activeExam.endsAt?`The pacing timer keeps running. You can resume and keep answering after it reaches zero.`:'This attempt has no time limit.'}</p><button className="action-secondary" disabled={disabled} onClick={()=>onUpdate({...project,archivedExams:[...(project.archivedExams||[]),{...project.activeExam,attemptId:project.activeExam.attemptId||crypto.randomUUID()}],activeExam:{...emptyExam(),selectedSectionIds:project.activeExam.selectedSectionIds}})}>Save unfinished attempt</button></details></section>}
     {(banks.length>0||(!active&&!project.examHistory.length))&&<section aria-labelledby="exam-library-heading">
-      <div className="flex flex-wrap justify-between gap-3 items-center mb-4"><div className="flex flex-wrap items-baseline gap-x-3"><h2 id="exam-library-heading" className="text-xl font-semibold tracking-tight">Your exams</h2>{banks.length>0&&<span className="text-sm text-slate-500">{doneCount} of {banks.length} done</span>}</div>{project.activeExam.status==='completed'&&project.activeExam.questions.length>0&&<button onClick={onResume} className="text-sm text-blue-700 font-medium hover:underline">Review last attempt <ArrowRight className="w-4 h-4 inline"/></button>}</div>
+      <div className="flex flex-wrap justify-between gap-3 items-center mb-4"><div className="flex flex-wrap items-baseline gap-x-3"><h2 id="exam-library-heading" className="text-xl font-semibold tracking-tight">Your exams</h2>{banks.length>0&&<span className="text-sm text-slate-500">{doneCount} of {banks.length} done</span>}</div>{(attempts.length>0||(project.activeExam.status==='completed'&&project.activeExam.questions.length>0))&&<button onClick={()=>attempts.length?onReview(attempts[0].id):onResume()} className="text-sm text-blue-700 font-medium hover:underline">Review last attempt <ArrowRight className="w-4 h-4 inline"/></button>}</div>
       {!banks.length&&!project.examHistory.length?<div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center"><BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-3"/><h3 className="font-semibold">Your next exam starts here</h3><p className="text-slate-600 mt-2 mb-5">Use Generate an exam above, or import a question file. Then start when you are ready.</p><p className="text-sm text-slate-500">{materialCount||project.registry?'Your materials are already in this project. Choose Generate to use them.':'New here? Add your objectives and notes in Study materials first.'}</p></div>:<div className="grid sm:grid-cols-2 gap-4">{banks.map(exam=>{
         const repeated=exam.questions.filter(q=>q.metadata.itemId&&seen.has(q.metadata.itemId)).length;
         const taken=lastAttempt.get(exam.examId),stale=isStale(exam),last=stale?undefined:taken,changed=changedCount.get(exam.examId)||0;
         const unfinished=Math.max(0,...(project.archivedExams||[]).filter(a=>a.examId===exam.examId).map(a=>Object.keys(a.userAnswers||{}).length));
         const isCurrent=active&&project.activeExam.examId===exam.examId;
         const note=stale?`${changed} of ${exam.questions.length} questions new or rewritten`:last?(changed?`${changed} new or changed since you took it`:''):(repeated?`${repeated} seen before`:'');
-        return <article key={exam.examId} className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-4"><div className="flex justify-between gap-3"><h3 className="font-semibold text-lg">{exam.title}</h3>{last?<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap"><CheckCircle2 className="w-3.5 h-3.5"/>Done · {last.score}/{last.totalQuestions}</span>:stale&&taken?<span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap">Changed since your {taken.score}/{taken.totalQuestions}</span>:unfinished>0&&<span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap">Unfinished · {unfinished} answered</span>}</div><p className="text-sm text-slate-600">{exam.questions.length} questions <span className="mx-2 text-slate-300">/</span> {exam.durationMinutes} {exam.durationMinutes===1?'minute':'minutes'}{note&&<><span className="mx-2 text-slate-300">/</span>{note}</>}</p><div className="flex flex-wrap items-center justify-between gap-2 mt-auto"><button className={last&&!isCurrent?'action-secondary':'action-primary'} aria-label={isCurrent?`Continue ${exam.title}`:`${last?'Retake':'Start'} ${exam.title}`} disabled={disabled||(active&&!isCurrent)} onClick={()=>isCurrent?onResume():onStart(exam)}><Play className="w-4 h-4"/>{isCurrent?'Continue exam':last?'Retake exam':'Start exam'}</button><button className="action-quiet" onClick={()=>{downloadText(`${exam.examId}.exam.json`,JSON.stringify(exam.registry?{...exam,format:'medexam-practice'}:exam));setNotice('Exam downloaded. Send the file to your friend; they can use Import an exam inside a compatible project.');}}><Download className="w-4 h-4"/>Download exam</button></div>{active&&!isCurrent&&<p className="text-xs text-slate-500">Finish or save your current attempt first.</p>}</article>;
+        return <article key={exam.examId} className={`relative isolate bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-4 ${taken?'hover:border-blue-400 focus-within:border-blue-400':''}`}>
+          <div className="flex justify-between gap-3">
+            <h3 className="font-semibold text-lg">{exam.title}</h3>
+            {last ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap"><CheckCircle2 className="w-3.5 h-3.5"/>Done · {last.score}/{last.totalQuestions}</span>
+              : stale && taken ? <span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start">Changed since your {taken.score}/{taken.totalQuestions}</span>
+              : unfinished>0 && <span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap">Unfinished · {unfinished} answered</span>}
+          </div>
+          <p className="text-sm text-slate-600">{exam.questions.length} questions <span className="mx-2 text-slate-300">/</span> {exam.durationMinutes} {exam.durationMinutes===1?'minute':'minutes'}{note&&<><span className="mx-2 text-slate-300">/</span>{note}</>}</p>
+          <div className="flex flex-wrap items-center gap-2 mt-auto">
+            {taken && <button type="button" className={`${isCurrent?'action-secondary':'action-primary'} !px-3 after:absolute after:inset-0 after:rounded-xl`}
+              aria-label={`Review ${exam.title}`} onClick={()=>onReview(taken.id)}>
+              <BookOpen className="w-4 h-4 hidden lg:block"/>{stale||isCurrent?'Review past attempt':'Review exam'}
+            </button>}
+            <button className={`relative z-10 ${taken?'!px-3':''} ${last&&!isCurrent?'action-secondary':'action-primary'}`} aria-label={isCurrent?`Continue ${exam.title}`:`${last?'Retake':'Start'} ${exam.title}`}
+              disabled={disabled||(active&&!isCurrent)} onClick={()=>isCurrent?onResume():onStart(exam)}>
+              <Play className={taken?'w-4 h-4 hidden lg:block':'w-4 h-4'}/>{isCurrent?'Continue exam':last?'Retake exam':'Start exam'}
+            </button>
+            <button className="relative z-10 action-quiet ml-auto min-w-[40px]" aria-label={`Download exam · ${exam.title}`} title="Download exam"
+              onClick={()=>{downloadText(`${exam.examId}.exam.json`,JSON.stringify(exam.registry?{...exam,format:'medexam-practice'}:exam));setNotice('Exam downloaded. Send the file to your friend; they can use Import an exam inside a compatible project.');}}>
+              <Download className="w-4 h-4"/>{!taken&&'Download exam'}
+            </button>
+          </div>
+          {active&&!isCurrent&&<p className="text-xs text-slate-500">Finish or save your current attempt before starting another.</p>}
+        </article>;
       })}</div>}
     </section>}
-    {!!project.examHistory.length&&<section className="bg-white rounded-xl border p-5"><div className="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 className="text-lg font-semibold">Previous attempts</h2><button className="action-quiet" onClick={onProgress}>Review answers and progress <ArrowRight className="w-4 h-4"/></button></div>{!banks.length&&<p className="text-sm text-slate-600 mb-3">Your earlier exams and answers are here. Generate or import an exam to add a reusable set to Your exams.</p>}<ul className="divide-y">{project.examHistory.slice(-5).reverse().map(a=>{const title=examTitles.get(attemptLinks.get(a.id)||''),date=Number.isNaN(Date.parse(a.date))?'Earlier attempt':new Date(a.date).toLocaleDateString();return <li key={a.id} className="py-3 flex justify-between gap-3 text-sm"><span>{title?<>{title}<span className="text-slate-500"> · {date}</span></>:`${date} · ${a.totalQuestions} questions`}</span><span className="whitespace-nowrap">{a.score}/{a.totalQuestions} correct</span></li>;})}</ul>{project.examHistory.length>5&&<p className="text-sm text-slate-500">Showing the latest 5. All {project.examHistory.length} attempts are in Progress.</p>}</section>}
+    {!!attempts.length&&<section className="bg-white rounded-xl border p-5" aria-labelledby="previous-attempts-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 id="previous-attempts-heading" className="text-lg font-semibold">Previous attempts</h2>
+        <button className="action-quiet" onClick={onProgress}>Review answers and progress <ArrowRight className="w-4 h-4"/></button>
+      </div>
+      <ul className="divide-y">{(allAttempts?attempts:attempts.slice(0,5)).map(a=>{
+        const title=examTitles.get(attemptLinks.get(a.id)||'')||`Exam · ${a.totalQuestions} questions`;
+        const date=Number.isNaN(Date.parse(a.date))?'Earlier attempt':new Date(a.date).toLocaleString();
+        return <li key={a.id}>
+          <button type="button" onClick={()=>onReview(a.id)} className="w-full p-3 rounded-lg flex items-center gap-3 text-left text-sm hover:bg-blue-50">
+            <span className="flex-1"><span className="block text-blue-700 font-semibold">{title}</span><span className="text-slate-500">{date}</span></span>
+            <span className="whitespace-nowrap">{a.score}/{a.totalQuestions} correct</span>
+            <span className="inline-flex items-center gap-1 text-blue-700"><span className="hidden sm:inline">Review</span><ArrowRight className="w-4 h-4"/></span>
+          </button>
+        </li>;
+      })}</ul>
+      {attempts.length>5&&<button className="action-quiet" aria-expanded={allAttempts} onClick={()=>setAllAttempts(!allAttempts)}>
+        {allAttempts?'Show recent attempts':`Show all ${attempts.length} attempts`}
+      </button>}
+    </section>}
     {!!project.archivedExams?.length&&<details className="bg-white border rounded-xl p-5"><summary className="cursor-pointer font-medium">Unfinished attempts ({project.archivedExams.length})</summary><p className="text-sm text-slate-500 my-3">Pacing timers keep running, but do not submit. Resume whenever you are ready. These attempts count toward your scores only when you finish them.</p>{project.archivedExams.map((a,i)=><button className="action-secondary mr-2 mb-2" key={a.attemptId||i} disabled={disabled||active} onClick={()=>{onUpdate({...project,activeExam:a,archivedExams:project.archivedExams!.filter((_,j)=>i!==j)});onResume();}}>Resume {examTitles.get(a.examId||'')||a.title||'unfinished exam'}</button>)}</details>}
     <details className="text-sm text-slate-500"><summary className="cursor-pointer">Backups and recovery</summary><div className="flex flex-wrap gap-3 mt-3"><button className="action-secondary" onClick={()=>downloadText(`${project.name}.project-backup.json`,JSON.stringify({format:'medexam-project-backup',version:1,project}))}>Download private backup</button><button className="action-secondary" disabled={disabled} onClick={()=>backup.current?.click()}>Restore practice history</button></div><p className="mt-3">Private backups include your answers and progress. Use Share project to send study materials to a friend.</p></details>
     <input aria-label="Import exam file" ref={file} type="file" accept=".json" hidden onChange={e=>load(e)}/><input aria-label="Restore practice history file" ref={backup} type="file" accept=".json" hidden onChange={e=>load(e,true)}/>

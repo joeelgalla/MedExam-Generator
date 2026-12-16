@@ -27,9 +27,13 @@ export function mergeProjectCopies(local:Project,remote:Project,baseline?:Projec
  const savedExams=mergeBanks(remote.savedExams || [],local.savedExams || []);
  const archivedExams=union((remote.archivedExams || []).filter(x=>!voided.has(x.attemptId || '')),(local.archivedExams || []).filter(x=>!voided.has(x.attemptId || '')),x=>x.attemptId || canonical(x),'unfinished exam');
  const latest={...(local.lastModified>=remote.lastModified?local:remote)};
- // Studying in an older tab must not undo a newly repaired recipe or source map.
+ // A later answer save is not an edit to the other device's study material
+ // or AI preference. Respect a one-sided setting change in either direction.
  for(const key of ['name','description','questionWritingInstructions','styleExamples','examReferenceFiles','sourcePolicy','allowOnlineAI','registry','blueprint','referenceTotalQuestions','learningObjectivesFiles'] as const) {
-  if(baseline&&canonical(local[key])===canonical(baseline[key]))(latest as any)[key]=remote[key];
+  if(!baseline)continue;
+  const original=canonical(baseline[key]);
+  if(canonical(local[key])===original)(latest as any)[key]=remote[key];
+  else if(canonical(remote[key])===original && local.cloudSyncedAt===baseline.cloudSyncedAt)(latest as any)[key]=local[key];
  }
  const a=local.activeExam,b=remote.activeExam;
  const unfinished=(x:typeof a)=>x.status==='active'&&x.questions.length>0&&!voided.has(x.attemptId || '')&&!examHistory.some(h=>h.id===x.attemptId);

@@ -1,4 +1,5 @@
 import { reviewView } from './services/writtenLesson';
+import { attemptReview } from './services/examStatus';
 import { ReviewAccess } from './components/ReviewAccess';
 import { attachReviewSources } from './services/reviewSources';
 
@@ -33,6 +34,9 @@ import { useReactToPrint } from 'react-to-print';
 
 // --- CONFIGURATION ---
 const BETA_INVITE_CODE = "medbeta"; 
+
+type WorkspaceTab = 'overview' | 'generate' | 'materials' | 'exam' | 'analytics';
+type WorkspacePage = {tab:WorkspaceTab; reviewId?:string};
 
 function App() {
   const localMode = new URLSearchParams(window.location.search).get('local') === '1';
@@ -81,7 +85,25 @@ function App() {
   const [aiCheck,setAICheck]=useState(0);
   const [pendingImport,setPendingImport]=useState<unknown|null>(null);
   const workspaceHeader=useRef<HTMLElement>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'generate' | 'materials' | 'exam' | 'analytics'>('overview');
+  const [page, setPage] = useState<WorkspacePage>({tab:'overview'});
+  const {tab:activeTab, reviewId} = page;
+  // Reviewing history is navigation, never a change to saved exam state.
+  function setActiveTab(tab:WorkspaceTab) {
+    const url=new URL(window.location.href);
+    if(url.searchParams.has('review')){
+      url.searchParams.delete('review');
+      window.history.replaceState({},'',url);
+    }
+    setPage({tab});
+  }
+  function openReview(id:string) {
+    if(!activeProject)return;
+    const url=new URL(window.location.href);
+    url.searchParams.set('project',activeProject.id);
+    url.searchParams.set('review',id);
+    if(url.href!==window.location.href)window.history.pushState({},'',url);
+    setPage({tab:'exam',reviewId:id});
+  }
   const [isEditingProjectDetails, setIsEditingProjectDetails] = useState(false); // NEW STATE FOR EDIT MODAL
   
   // --- Initialization (Supabase Auth) ---
@@ -154,7 +176,23 @@ function App() {
     return()=>{alive=false;window.removeEventListener('pagehide',remember);controller.dispose();lockController.current=null;};
   },[activeProject?.id]);
   useEffect(()=>{const header=workspaceHeader.current;if(!header)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty('--workspace-header-height',`${header.getBoundingClientRect().height}px`));observer.observe(header);return()=>observer.disconnect();},[activeProject?.id]);
-  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[activeTab,activeProject?.id]);
+  useEffect(()=>{
+    function followHistory() {
+      const params=new URLSearchParams(window.location.search);
+      const project=projectRef.current;
+      if(!project)return;
+      if(params.get('project')!==project.id) {
+        setActiveProject(null);
+        setPage({tab:'overview'});
+        return;
+      }
+      const id=params.get('review');
+      setPage(id?{tab:'exam',reviewId:id}:{tab:'overview'});
+    }
+    window.addEventListener('popstate',followHistory);
+    return ()=>window.removeEventListener('popstate',followHistory);
+  },[]);
+  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[activeTab,reviewId,activeProject?.id]);
 
 
 
@@ -236,7 +274,11 @@ function App() {
       const requestedId=new URLSearchParams(window.location.search).get('project');
       const localId=new URLSearchParams(window.location.search).get('localProject');
       const requested=loadedProjects.find(p=>p.id===requestedId) || (localId?(await cachedProjects('local')).find(p=>p.id===localId):undefined);
-      if(requested){projectRef.current=requested;setActiveProject(requested);setSaveMessage(localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');}
+      if(requested){
+        const id=new URLSearchParams(window.location.search).get('review');
+        setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
+        projectRef.current=requested;setActiveProject(requested);setSaveMessage(localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');
+      }
       const notice=loadedProjects.find(p=>p.syncNotice)?.syncNotice;
       if(notice){setSaveMessage(notice);setSaveFailed(false);}
     } catch(err) {
@@ -395,17 +437,6 @@ function App() {
       });
   };
 
-  const calculateScore = () => {
-    if (!activeProject) return 0;
-    let score = 0;
-    activeProject.activeExam.questions.forEach(q => {
-        if (activeProject.activeExam.userAnswers[q.id] === q.correctAnswer) {
-            score++;
-        }
-    });
-    return score;
-  };
-
   const handleFinishExam = () => {
     if (!activeProject || activeProject.activeExam.questions.length === 0) return;
     const { questions, userAnswers } = activeProject.activeExam;
@@ -416,7 +447,9 @@ function App() {
         }
     }
 
-    updateActiveProject(submitProjectExam(activeProject),true);
+    const finished=submitProjectExam(activeProject);
+    updateActiveProject(finished,true);
+    if(finished.activeExam.attemptId)openReview(finished.activeExam.attemptId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -428,7 +461,7 @@ function App() {
   const handleDownload = () => {
     if (!activeProject) return;
     logEvent('feature_used', { feature: 'export_txt' });
-    const { questions, userAnswers } = reviewView(activeProject).activeExam;
+    const { questions, userAnswers } = activeExam;
     const content = questions.map((q, i) => `
 Q${i+1}. ${q.vignette}
 ${q.leadIn}
@@ -649,7 +682,13 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   }
 
   // --- VIEW: PROJECT WORKSPACE ---
-  const { activeExam, examHistory } = (activeTab==='analytics' || (activeTab==='exam' && activeProject.activeExam.status==='completed')) ? reviewView(activeProject) : activeProject;
+  const view = (activeTab==='analytics' || (activeTab==='exam' && (reviewId || activeProject.activeExam.status==='completed'))) ? reviewView(activeProject) : activeProject;
+  const {examHistory}=view;
+  const review=reviewId ? attemptReview({...view,savedExams:activeProject.savedExams},reviewId) : null;
+  const activeExam=review?.exam || view.activeExam;
+  const score=review?.attempt.score ?? (activeExam.status==='completed' ? activeExam.questions.filter(q=>activeExam.userAnswers[q.id]===q.correctAnswer).length : 0);
+  // Notes and reports must address the selected submission, not another running attempt.
+  const reviewProject=review ? {...activeProject,activeExam} : activeProject;
   // Show the saved exam's current name; attempts keep a copy of the name from when they started.
   const examTitle=(activeProject.savedExams||[]).find(e=>e.examId===activeExam.examId)?.title||activeExam.title;
   // Question reports are stored per account, so they need the signed-in owner of this project.
@@ -664,7 +703,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-3 items-center justify-between">
           <div className="flex items-center gap-4">
              <button 
-                onClick={() => {setActiveProject(null);const url=new URL(window.location.href);url.searchParams.delete('project');window.history.replaceState({},'',url);}}
+                onClick={() => {setActiveTab('overview');setActiveProject(null);const url=new URL(window.location.href);url.searchParams.delete('project');window.history.replaceState({},'',url);}}
                 className="p-2 -ml-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
                 title="Back to Projects" disabled={loading||savingToAccount}
              >
@@ -712,7 +751,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
       {isEditingProjectDetails&&<WorkspaceDialog title="Project settings" onClose={()=>setIsEditingProjectDetails(false)}><ProjectForm initialData={activeProject} isEditing onSubmit={handleProjectDetailsUpdate} onCancel={()=>setIsEditingProjectDetails(false)}/></WorkspaceDialog>}
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-grow print:max-w-none print:p-0">
-        <QuestionReportScope enabled={reportsEnabled} project={activeProject} store={supabaseReportStore}>
+        <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
           files:q=>questionSources(activeProject,q),materials:()=>setActiveTab('materials'),
@@ -723,7 +762,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             await updateActiveProject(attachReviewSources(p,text),true);
           }
         }:null}>
-        <FlagNoteScope enabled={reportsEnabled} project={activeProject} store={supabaseFlagNoteStore}>
+        <FlagNoteScope enabled={reportsEnabled} project={reviewProject} store={supabaseFlagNoteStore}>
         {savingToAccount&&<div role="status" className="fixed inset-0 z-50 bg-white/90 flex items-center justify-center p-6 text-center font-semibold">Saving to your account. Your original device copy is kept as a backup…</div>}
         <div className="mb-5 text-sm flex flex-wrap gap-x-4 gap-y-2 items-center justify-between print:hidden"><span role="status" className={saveFailed?'text-red-700 font-semibold':'text-slate-500'}>{saveMessage}</span>{saveFailed&&<><button className="underline" onClick={()=>persist(activeProject)}>Retry save</button><button className="underline" onClick={()=>downloadText(`${activeProject.name}.project-backup.json`,JSON.stringify({format:'medexam-project-backup',version:1,project:activeProject}))}>Download recovery backup</button></>}{activeProject.storageMode==='local'&&(isAuthenticated?<button disabled={savingToAccount||otherTab} className="text-blue-700 underline" onClick={handleSaveToAccount}>{savingToAccount?'Saving…':'Save to my account'}</button>:<a className="text-blue-700 underline" href={`/?signin=1&localProject=${encodeURIComponent(activeProject.id)}`}>Sign in to sync across devices</a>)}</div>
         {error&&activeTab!=='generate'&&<div role="alert" className="p-4 mb-4 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">{error}</div>}
@@ -734,7 +773,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         {otherTab&&lockState==='waiting'&&<div role="alert"  className="p-4 rounded-xl border border-amber-200 bg-amber-50 mb-5 flex flex-wrap justify-between gap-4 items-center"><div><p className="font-medium text-amber-950">This project is active in another tab</p><p className="text-sm text-amber-900 mt-1">{lockMessage||'Continue here to bring over the latest saved answers. Or close the other tab; this one will become ready automatically.'}</p></div><button className="action-secondary" onClick={()=>{setLockMessage('Asking the other tab to save and switch. If it uses an older app version, close it and this tab will recover automatically.');lockController.current?.useHere();}}>Use this tab</button></div>}
         {activeExam.status==='active'&&activeExam.endsAt&&<ExamTimer key={activeExam.attemptId} endsAt={activeExam.endsAt} answered={Object.keys(activeExam.userAnswers).length} total={activeExam.questions.length}/>}
 
-        {activeTab==='overview'&&<ProjectExamTools key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={exam=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam),true);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>setActiveTab('exam')} onMaterials={()=>setActiveTab('materials')}/>}
+        {activeTab==='overview'&&<ProjectExamTools onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={exam=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam),true);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>setActiveTab('exam')} onMaterials={()=>setActiveTab('materials')}/>}
         {activeTab==='generate'&&<ExamGeneratorPanel key={activeProject.id} project={activeProject} onGenerate={handleGenerate} onUpdate={updateActiveProject} onBack={()=>setActiveTab('overview')} onMaterials={()=>setActiveTab('materials')} onResume={()=>setActiveTab('exam')} onImport={()=>{setWorkspaceAction('import');setActiveTab('overview');}} loading={loading} disabled={otherTab||savingToAccount} signedIn={isAuthenticated} availability={aiAvailability} onCheckAccess={()=>{try{sessionStorage.removeItem(`medexam-ai-quota-${currentUserId}`);}catch{}setError(null);setAICheck(x=>x+1);}} error={error}/>}
         {activeTab==='materials'&&<ProjectMaterials project={activeProject} onUpdate={updateActiveProject} onGenerate={()=>setActiveTab('generate')} onSettings={()=>setIsEditingProjectDetails(true)} disabled={otherTab||loading||savingToAccount} signedIn={isAuthenticated}/>}
 
@@ -743,12 +782,15 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             <div className="animate-fadeIn print:hidden">
                 <h2 className="text-2xl font-bold text-slate-900 mb-6">Performance Analytics: {activeProject.name}</h2>
                 <ObjectiveCoveragePanel project={activeProject} onGenerate={()=>{void updateActiveProject({...activeProject,activeExam:{...activeProject.activeExam,practiceMode:'targeted',selectedSectionIds:undefined}});setActiveTab('generate');}}/>
-                <AnalyticsDashboard onlineTutor={showTutor} registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
+                <AnalyticsDashboard onReview={openReview} onlineTutor={showTutor} registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
             </div>
         )}
 
         {/* EXAM TAB */}
-        {activeTab === 'exam' && (
+        {reviewId && !review && <div role="alert" className="bg-white rounded-xl border p-5">
+          This attempt is unavailable in this project. <button type="button" className="text-blue-700 underline" onClick={()=>setActiveTab('overview')}>Back to exams</button>
+        </div>}
+        {activeTab === 'exam' && (!reviewId || review) && (
         <>
             <button className="action-quiet mb-6 print:hidden" onClick={()=>setActiveTab('overview')}><ArrowLeft className="w-4 h-4"/>Back to exams</button>
 
@@ -763,14 +805,21 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                     </h3>
                     <p className="text-slate-500 mt-1">
                         {activeExam.status === 'completed' 
-                            ? `You scored ${calculateScore()} out of ${activeExam.questions.length} (${Math.round((calculateScore()/activeExam.questions.length)*100)}%)` 
+                            ? `You scored ${score} out of ${activeExam.questions.length} (${Math.round((score/activeExam.questions.length)*100)}%)`
                             : `${Object.keys(activeExam.userAnswers).length} of ${activeExam.questions.length} questions answered`}
                     </p>
+                    {review && (review.attempts.length>1 ?
+                      <label className="mt-3 flex flex-wrap gap-2 items-center text-sm text-slate-700">
+                        Attempt
+                        <select className="max-w-full rounded-md border bg-white p-2" value={review.attempt.id} onChange={event=>openReview(event.target.value)}>
+                          {review.attempts.map((a,i)=><option key={a.id} value={a.id}>{review.attempts.length-i} · {new Date(a.date).toLocaleString()} · {a.score}/{a.totalQuestions}</option>)}
+                        </select>
+                      </label> : <p className="text-sm mt-1 text-slate-500">Submitted {new Date(review.attempt.date).toLocaleString()}</p>)}
                  </div>
-                 
+
                  {/* Print Header */}
                  <div className="hidden print:block w-full text-center mb-8 border-b-2 border-black pb-4">
-                     <h1 className="text-3xl font-bold text-black">{activeProject.name} - Practice Exam</h1>
+                     <h1 className="text-3xl font-bold text-black">{activeProject.name} - {examTitle || 'Practice Exam'}</h1>
                      <p className="text-gray-600 mt-2">Questions: {activeExam.questions.length} | Difficulty: {activeExam.difficulty?.toUpperCase() || 'STANDARD'}</p>
                  </div>
                  
@@ -829,8 +878,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                         index={index}
                         selectedOption={activeExam.userAnswers[q.id] || null}
                         isFlagged={(activeExam.flaggedQuestions || []).includes(q.id)}
-                        onSelectOption={(opt) => !otherTab && handleOptionSelect(q.id, opt)}
-                        onToggleFlag={() => !otherTab && handleToggleFlag(q.id)}
+                        onSelectOption={(opt) => !reviewId && !otherTab && handleOptionSelect(q.id, opt)}
+                        onToggleFlag={() => !reviewId && !otherTab && handleToggleFlag(q.id)}
                         onDeepDive={handleDeepDive}
                         onChatSend={handleChatSend}
                         isSubmitted={activeExam.status === 'completed'}

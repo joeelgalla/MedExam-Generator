@@ -116,7 +116,7 @@ export function submitProjectExam(project: Project, now=Date.now()): Project {
   const a=project.activeExam;
   if (a.status==='completed' || !a.questions.length) return project;
   const id=a.attemptId || crypto.randomUUID();
-  const attempt:ExamAttempt={id,date:new Date(now).toISOString(),score:a.questions.filter(q=>a.userAnswers[q.id]===q.correctAnswer).length,totalQuestions:a.questions.length,answers:{...a.userAnswers},questions:a.questions,flaggedQuestions:[...a.flaggedQuestions]};
+  const attempt:ExamAttempt={id,examId:a.examId,difficulty:a.difficulty,date:new Date(now).toISOString(),score:a.questions.filter(q=>a.userAnswers[q.id]===q.correctAnswer).length,totalQuestions:a.questions.length,answers:{...a.userAnswers},questions:a.questions,flaggedQuestions:[...a.flaggedQuestions]};
   return {...project,examHistory:project.examHistory.some(x=>x.id===id)?project.examHistory:[...project.examHistory,attempt],activeExam:{...a,status:'completed'}};
 }
 export function mergePracticeBackup(project: Project, value: unknown): Project {
@@ -160,7 +160,9 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
       if(!Number.isFinite(Date.parse(a.date))) throw new Error('Invalid attempt date.');
       const flags=list(a.flaggedQuestions || [],'Flags').map(x=>int(x,'Flag',1,1000000));
       if(flags.some(x=>!questions.some(q=>q.id===x))) throw new Error('Invalid saved flag.');
-      return {id:ident(a.id,'Attempt ID'),date:a.date,answers,questions,score:questions.filter(q=>answers[q.id]===q.correctAnswer).length,totalQuestions:questions.length,flaggedQuestions:flags};
+      return {id:ident(a.id,'Attempt ID'),...(a.examId?{examId:ident(a.examId,'Exam ID')}:{}),
+        ...(['standard','hard','expert'].includes(a.difficulty)?{difficulty:a.difficulty}:{}),
+        date:a.date,answers,questions,score:questions.filter(q=>answers[q.id]===q.correctAnswer).length,totalQuestions:questions.length,flaggedQuestions:flags};
     });
     if(new Set(project.examHistory.map(a=>a.id)).size!==project.examHistory.length) throw new Error('Duplicate attempt IDs in backup.');
     project.examHistory=project.examHistory.filter(a=>!project.voidedAttemptIds!.includes(a.id));

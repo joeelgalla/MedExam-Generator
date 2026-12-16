@@ -81,6 +81,8 @@ export interface ExamQuestion {
 
 export interface ExamAttempt {
   id: string;
+  examId?: string; // Legacy attempts can still be opened directly by attempt ID.
+  difficulty?: DifficultyLevel;
   date: string;
   score: number;
   totalQuestions: number;
