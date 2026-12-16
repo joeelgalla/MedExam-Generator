@@ -2,6 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ExamAttempt, ExamQuestion, ChatMessage, ObjectiveRegistry } from '../types';
 import QuestionTutorPanel from './QuestionTutorPanel';
+import { CaseText } from './CaseText';
 import ReviewSources from './ReviewSources';
 import { WrittenLesson, TopicSheet } from './WrittenLesson';
 import { parseLesson } from '../services/writtenLesson';
@@ -126,7 +127,7 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
     <div ref={contentRef} className="px-4 pb-4 pt-1 bg-slate-50/40 border-t border-slate-100 space-y-3">
       <FlagNoteLine question={item.question} attemptId={item.attemptId} flagged={item.isFlagged} className="mt-2" />
       {item.question.vignette && (
-        <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{item.question.vignette}</p>
+        <div className="text-sm text-slate-700"><CaseText text={item.question.vignette}/></div>
       )}
       <p className="text-sm font-medium text-slate-900">{item.question.leadIn}</p>
       <ul className="space-y-1 text-sm">

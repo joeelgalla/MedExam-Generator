@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 - Reference tables and worked comparisons
+
+Added accessible grouped readings in cases and Progress, plain text fallback for malformed tables, and an optional final comparison with a fixed scale and reduced-motion support. Added rendering and parser checks.
+
 ## 2026-12-15 - Guided review for written lessons
 
 Added opt-in lessons to submitted results and historical review. Students see their choice first, compare all four reasons, switch between one question, missed or flagged questions and the full list, and step through the worked example. Older explanations still display as plain text. Guided questions hide levels and subtypes while answering. Progress now respects the project's online tutor setting. No schema change.

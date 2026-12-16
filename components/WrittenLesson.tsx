@@ -32,10 +32,12 @@ export function TopicSheet({text}:{text?:string}) {
   if (!text) return null;
   const sheet = parseSheet(text);
   if (!sheet) return null;
-  const {sections, steps, bars} = sheet;
+  const {sections, steps} = sheet;
   const current = Math.min(index, steps.length - 1);
   const [title,...body] = steps[current];
-  const max = bars && Math.max(...bars.map(b=>b.value));
+  const bars = current === steps.length-1 && sheet.finalBars ? sheet.finalBars : sheet.bars;
+  // Keep one scale when the example changes. A fixed value should never move.
+  const max = Math.max(0, ...[...sheet.bars || [], ...sheet.finalBars || []].map(b=>b.value));
   return <details className="mb-4 rounded-xl border border-blue-200 bg-white print:hidden">
     <summary className="cursor-pointer p-4 font-semibold text-blue-900">Topic cheat sheet &amp; worked example</summary>
     <div className="px-4 pb-4 text-[15px] text-slate-800 leading-relaxed">
@@ -52,7 +54,7 @@ export function TopicSheet({text}:{text?:string}) {
           {bars && !!max && current>0 && <div className="my-3 space-y-2">
             {bars.map(({label,value,unit},i)=><div key={i}>
               <div className="flex flex-wrap justify-between gap-x-2 text-sm"><span>{label}</span><strong>{value} {unit}</strong></div>
-              <div className="rounded h-2.5 bg-white mt-1"><div className={'rounded h-2.5 '+(i?'bg-slate-600':'bg-blue-600')} style={{width:(100*value/max)+'%'}} /></div>
+              <div className="rounded h-2.5 bg-white mt-1"><div className={'rounded h-2.5 motion-safe:transition-all motion-safe:duration-500 '+(i?'bg-slate-600':'bg-blue-600')} style={{width:(100*value/max)+'%'}} /></div>
             </div>)}
           </div>}
         </div>

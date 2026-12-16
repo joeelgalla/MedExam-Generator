@@ -4,6 +4,7 @@ import { ExamQuestion, ChatMessage } from '../types';
 import { CheckCircle2, XCircle, BrainCircuit, Tag, BookOpen, Flag, Highlighter, RefreshCw, Strikethrough, Eraser } from 'lucide-react';
 import { applyTextMark, emptyMarks, textSegments, type AnnotationTool, type TextMarks } from '../services/textAnnotations';
 import QuestionTutorPanel from './QuestionTutorPanel';
+import { CaseText } from './CaseText';
 import ReviewSources from './ReviewSources';
 import { WrittenLesson } from './WrittenLesson';
 import { parseLesson } from '../services/writtenLesson';
@@ -192,7 +193,9 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
             </div>
         )}
 
-        <p className="text-slate-800 leading-relaxed mb-4 text-base print:text-black">{renderText('vignette', question.vignette)}</p>
+        <div className="text-slate-800 mb-4 text-base print:text-black">
+          <CaseText text={question.vignette} mark={renderText}/>
+        </div>
 
         {/* Lead In */}
         <p className="font-medium text-slate-900 mb-6 italic print:text-black">

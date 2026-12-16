@@ -22,11 +22,18 @@ export function parseSheet(text: string) {
   const [sequence, scale] = walk.split('\n\nCompare\n');
   const steps = sequence.split('\n\n').map(part => part.split('\n'));
   if ([...sections,...steps].some(([title,...lines]) => !title || !lines.length)) return null;
-  const bars = scale?.split('\n').map(line => {
-    const m = /^(.+?) (\d+(?:\.\d+)?) (\S+)$/.exec(line);
-    return m ? { label:m[1], value:Number(m[2]), unit:m[3] } : null;
-  });
-  if (scale && (bars?.length !== 2 || !bars[0] || !bars[1] || bars[0].unit !== bars[1].unit ||
-     !Number.isFinite(bars[0].value+bars[1].value) || bars[1].value <= 0)) return null;
-  return {sections, steps, bars:bars?.filter(b => b !== null)};
+  const parseBars = (block:string) => {
+    const values = block.split('\n').map(line => {
+      const m = /^(.+?) (\d+(?:\.\d+)?) (\S+)$/.exec(line);
+      return m ? { label:m[1], value:Number(m[2]), unit:m[3] } : null;
+    });
+    const [a,b] = values;
+    if (values.length !== 2 || !a || !b || a.unit !== b.unit ||
+        !Number.isFinite(a.value+b.value) || b.value<=0) return null;
+    return [a,b];
+  };
+  const pairs = scale?.split('\nFinal step\n').map(parseBars);
+  if (pairs && (pairs.length > 2 || pairs.some(pair=>!pair) ||
+      pairs[0]?.[0].unit !== (pairs[1] || pairs[0])?.[0].unit)) return null;
+  return {sections,steps,bars:pairs?.[0],finalBars:pairs?.[1]};
 }

@@ -18,12 +18,19 @@ test('written lessons stay plain text in older clients, partial or malformed con
   assert.equal(parseSheet(guide)?.bars?.[0]?.value,2);
   assert.equal(parseSheet(guide.replace('5 units','5 seconds')),null);
   assert.equal(parseSheet(guide.replace('5 units','0 units')),null);
+  const changed = guide+'\nFinal step\nReadout 2 units\nLimit 3 units';
+  assert.equal(parseSheet(changed)?.bars?.[1].value,5);
+  assert.equal(parseSheet(changed)?.finalBars?.[1].value,3);
+  assert.equal(parseSheet(changed.replaceAll('3 units','3 days')),null);
 });
 
 test('guided set hides teaching and answer hints until submission, then presents options and flags',async()=>{
   const bundle=await build({stdin:{contents:`
     import React from 'react';
     import {renderToStaticMarkup as render} from 'react-dom/server';
+    import { CaseText } from './components/CaseText';
+    const grid='A scenario\\n\\nScores at 1 h / 2 h\\nGroup one\\nLine 1: 8 / 9\\nGroup two\\nLine 2: 12 / 13';
+    export const formatted=render(<CaseText text={grid}/>),incomplete=render(<CaseText text={grid+' / 14'}/>);
     import QuestionCard from './components/QuestionCard';
     import {GuidedReview} from './components/WrittenLesson';
     const question={id:1,vignette:'A scenario',leadIn:'What happens?',options:{A:'Red',B:'Green',C:'Blue',D:'Yellow'},correctAnswer:'A',explanation:${JSON.stringify(sample)},metadata:{losTested:[],subtype:'unwanted_hint',cluster:'hidden',cognitiveLevel:'1.3'}};
@@ -37,6 +44,9 @@ test('guided set hides teaching and answer hints until submission, then presents
   const mod={exports:{} as Record<string,string>};
   new Function('require','module','exports',bundle.outputFiles[0].text)(createRequire(import.meta.url),mod,mod.exports);
   const {test:active,wrong,blank,right}=mod.exports;
+  assert.match(mod.exports.formatted,/<caption.*Scores.*scope="col".*1 h.*2 h.*Group one.*8.*9.*Group two.*12.*13/s);
+  assert.doesNotMatch(mod.exports.incomplete,/<table/);
+  assert.match(mod.exports.incomplete,/Line 2: 12 \/ 13 \/ 14/);
   assert.doesNotMatch(active,/unwanted hint|1\.3|Signal|Reason|Topic cheat sheet|possibility/);
   assert.match(wrong,/Topic cheat sheet/);
   assert.match(wrong,/Second possibility.*First possibility.*Third possibility.*Fourth possibility/s);
