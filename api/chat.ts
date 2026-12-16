@@ -4,7 +4,7 @@ import { aiDisabled } from '../lib/server/aiPolicy.js';
 import { requireAIUser } from '../lib/server/aiAuth.js';
 import {
   createGeminiClient,
-  flashModel,
+  generateForRole,
   geminiRoute,
   hasGeminiConfig,
   responseModelMeta,
@@ -116,13 +116,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const ai = createGeminiClient(process.env);
-    const model = flashModel(process.env);
     const route = geminiRoute(process.env);
     const contents = prepareChatContents(history, userMessage);
     const systemInstruction = buildSystemInstruction(question, files);
 
-    const response = await ai.models.generateContent({
-      model,
+    const {model,response} = await generateForRole(ai, 'tutor', {
       contents,
       config: {
         systemInstruction,

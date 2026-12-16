@@ -27,8 +27,8 @@ test('production generation uses the replacement model and parses a mocked SDK r
     const module = { exports: {} as { default: (req: unknown, res: unknown) => Promise<unknown> } };
     new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
     const promptSources=(module.exports as any).promptSources;assert.deepEqual(promptSources('--- FILE: current.txt ---\nCurrent source\n--- END FILE ---\n--- FILE (Older section): older.txt ---\nOlder source\n--- END FILE ---'),[{name:'current.txt',content:'Current source'},{name:'older.txt',content:'Older source'}]);
-    for (const [difficulty, level, model] of [['standard', 'LOW', 'gemini-3.8-flash'], ['hard', 'MEDIUM', 'test-configured-pro']] as const) {
-      if (difficulty === 'hard') process.env.GEMINI_QUESTION_MODEL = ` ${model} `;
+    for (const [difficulty, level, model] of [['standard', 'LOW', 'gemini-4-neon'], ['hard', 'MEDIUM', 'gemini-4-neon']] as const) {
+      if (difficulty === 'hard') process.env.GEMINI_QUESTION_MODEL = 'unsupported-model';
       let status = 0, body: any;
       const res = { status(n: number) { status = n; return this; }, json(v: unknown) { body = v; return this; } };
       await module.exports.default({ method: 'POST', headers:{authorization:'Bearer synthetic-token'}, body: { prompt: 'Synthetic transport check', difficulty, hasObjectiveRegistry:difficulty === 'standard',questionCount:1,files:[{name:'Synthetic fixture',content:'[Original handbook PDF page 1]\n'+quote}] } }, res);
@@ -36,6 +36,9 @@ test('production generation uses the replacement model and parses a mocked SDK r
       const request = requests.at(-2)!;
       const checker=requests.at(-1)!;assert.equal(checker.body.generationConfig.thinkingConfig.thinkingLevel,'MEDIUM');assert.ok(!checker.body.contents[0].parts[0].text.includes('correctAnswer'));assert.ok(!checker.body.contents[0].parts[0].text.includes('Add the 1 red counters'));
       assert.ok(request.url.includes(`/models/${model}:generateContent`));
+      assert.match(checker.url,/gemini-4-hydrogen:generateContent/);
+      assert.equal(body.model,model);
+      assert.equal(body.checkerModel,'gemini-4-hydrogen');
       assert.equal(request.body.generationConfig.thinkingConfig.thinkingLevel, level);
       assert.equal(request.body.generationConfig.responseMimeType, 'application/json');
       const metadata=request.body.generationConfig.responseSchema.properties.exam.items.properties.metadata.properties;
@@ -66,18 +69,20 @@ test('production generation uses the replacement model and parses a mocked SDK r
   }
 });
 
-test('upstream failures are never automatically retried and zero Pro quota names the billing action', async () => {
+test('each AI route uses its assigned model and never retries a quota or payment failure', async () => {
   const savedEnv={...process.env}, originalFetch=globalThis.fetch, originalError=console.error;
   Object.assign(process.env,{VERCEL_ENV:'production',GEMINI_API_KEY:'synthetic-test-key',VITE_SUPABASE_URL:'https://synthetic.supabase.co',VITE_SUPABASE_ANON_KEY:'synthetic',AI_ALLOWED_USER_IDS:'synthetic-user'});
   delete process.env.DISABLE_AI;
   const errors: unknown[][]=[];console.error=(...args)=>{errors.push(args);};
   let calls=0;
+  let lastUrl='';
   let providerStatus=429;
   let message='Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: synthetic-pro';
   globalThis.fetch=async(input,init)=>{
     const request=new Request(input,init);
     if(request.url.includes('/auth/v1/user')) return new Response(JSON.stringify({id:'synthetic-user',is_anonymous:false}),{headers:{'content-type':'application/json'}});
     calls++;
+    lastUrl=request.url;
     return new Response(JSON.stringify({error:{code:providerStatus,status:'RESOURCE_EXHAUSTED',message}}),{status:providerStatus,headers:{'content-type':'application/json'}});
   };
   try {
@@ -89,6 +94,7 @@ test('upstream failures are never automatically retried and zero Pro quota names
       const res={status(n:number){status=n;return this;},json(v:unknown){body=v;return this;}};
       await module.exports.default({method:'POST',headers:{authorization:'Bearer synthetic'},body:{prompt:'Synthetic question',question:{vignette:'Synthetic',leadIn:'Test',options:{A:'One'},correctAnswer:'A'},files:[{name:'Synthetic',content:'Synthetic reference text'}],history:[],userMessage:'Explain',base64Data:'AA==',mimeType:'image/png'}},res);
       assert.equal(calls-before,1,route);
+      assert.ok(lastUrl.includes('/models/gemini-4-'+(route==='ocr'?'hydrogen':'neon')+':generateContent'),route);
       if(route==='generate') {assert.equal(status,429,String(errors.at(-1)?.[1]));assert.match(body.error,/zero quota/);assert.match(body.error,/billing in Google AI Studio/);}
       else assert.ok(status>=400,route);
       providerStatus=402;message='Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.';
@@ -105,15 +111,61 @@ test('upstream failures are never automatically retried and zero Pro quota names
   }
 });
 
+test('writer and tutor settings are independent and obsolete model names cannot reach the provider', async () => {
+  const { primaryModel, NEON, HYDROGEN } = await import('../lib/server/geminiClient.ts');
+  const config = {GEMINI_TUTOR_MODEL:HYDROGEN,GEMINI_QUESTION_MODEL:'unsupported-model'};
+  assert.equal(primaryModel('writer',config),NEON);
+  assert.equal(primaryModel('tutor',config),HYDROGEN);
+  assert.equal(primaryModel('writer',{GEMINI_QUESTION_MODEL:HYDROGEN}),HYDROGEN);
+  assert.equal(primaryModel('tutor',{GEMINI_TUTOR_MODEL:'unsupported-model'}),NEON);
+});
+
+test('only a model-specific refusal permits one switch, preserving the request and deadline', async () => {
+  const { generateForRole, NEON, HYDROGEN } = await import('../lib/server/geminiClient.ts');
+  type Client = Parameters<typeof generateForRole>[0];
+  type Request = Parameters<Client['models']['generateContent']>[0];
+  const calls:Request[]=[];
+  const request = {contents:'synthetic',config:{httpOptions:{timeout:55000}}};
+  const first = {status:404,message:'Publisher model gemini-4-neon was not found'};
+  const second = {status:403,message:'Publisher model access denied'};
+  const client = (failure:unknown, alsoFail=false) => ({models:{
+    async generateContent(req:Request) {
+      calls.push(req);
+      if (req.model===NEON) throw failure;
+      if (alsoFail) throw second;
+      return {text:'success'};
+    },
+  }} as unknown as Client);
+  const reply = await generateForRole(client(first),'tutor',request);
+  assert.equal(reply.model,HYDROGEN);
+  assert.deepEqual(calls.map(r=>r.model),[NEON,HYDROGEN]);
+  assert.equal(calls[1].contents,request.contents);
+  const timeout = calls[1].config?.httpOptions?.timeout;
+  assert.ok(timeout && timeout<=55000);
+  calls.length=0;
+  await assert.rejects(generateForRole(client(first,true),'writer',request),e=>e===second);
+  assert.deepEqual(calls.map(r=>r.model),[NEON,HYDROGEN]);
+  for(const error of [
+    {status:403,message:'Billing disabled on gemini-4-neon'},
+    {status:403,message:'Invalid API key for gemini-4-neon'},
+    {status:403,message:'Quota exceeded for publisher model gemini-4-neon'},
+    {status:404,message:'No file was found'},
+    {status:504,message:'Deadline exceeded for gemini-4-neon'},
+    {status:500,message:'Publisher model unavailable'},
+  ]) {
+    calls.length=0;
+    await assert.rejects(generateForRole(client(error),'tutor',request),e=>e===error);
+    assert.deepEqual(calls.map(r=>r.model),[NEON]);
+  }
+});
+
 test('geminiClient supports Vertex AI credentials and model defaults while preserving API-key fallback', async () => {
-  const { createGeminiClient, hasGeminiConfig, questionModel, flashModel } = await import('../lib/server/geminiClient.ts');
+  const { createGeminiClient, hasGeminiConfig, NEON, HYDROGEN } = await import('../lib/server/geminiClient.ts');
   assert.equal(hasGeminiConfig({}), false);
   assert.equal(hasGeminiConfig({ GEMINI_API_KEY: 'test-key' }), true);
   assert.equal(hasGeminiConfig({ GOOGLE_VERTEX_CREDENTIALS_JSON: '{"type":"service_account","project_id":"test-proj"}' }), true);
-  assert.equal(questionModel({}), 'gemini-3.8-flash');
-  assert.equal(questionModel({ GEMINI_QUESTION_MODEL: ' gemini-4-argon ' }), 'gemini-4-argon');
-  assert.equal(flashModel({}), 'gemini-3.8-flash');
-  assert.equal(flashModel({ GEMINI_FLASH_MODEL: ' gemini-3.5-flash-lite ' }), 'gemini-3.5-flash-lite');
+  assert.equal(NEON, 'gemini-4-neon');
+  assert.equal(HYDROGEN, 'gemini-4-hydrogen');
 
   const vertexClient = createGeminiClient({
     GOOGLE_VERTEX_CREDENTIALS_JSON: JSON.stringify({

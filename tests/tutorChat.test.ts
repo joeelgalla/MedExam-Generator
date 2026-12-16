@@ -92,10 +92,9 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
   });
   delete process.env.DISABLE_AI;
   delete process.env.GOOGLE_VERTEX_CREDENTIALS_JSON;
-  delete process.env.GEMINI_FLASH_MODEL;
 
   const sentBodies: any[] = [];
-  let scenario: 'ok' | 'no_version' | 'truncated' | 'blocked' | 'not_found' = 'ok';
+  let scenario: 'ok' | 'no_version' | 'truncated' | 'blocked' | 'not_found' | 'no_neon' = 'ok';
   const markdownReply = '## Diagnosis\n\n**Anaphylaxis** requires prompt **IM epinephrine**.\n\n- Treats hypotension\n- Opens airways';
 
   globalThis.fetch = async (input, init) => {
@@ -108,6 +107,11 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
     const body = JSON.parse(await request.text());
     sentBodies.push({ url: request.url, body });
 
+    if (scenario === 'no_neon' && request.url.includes('gemini-4-neon')) {
+      return new Response(JSON.stringify({error:{code:403,status:'PERMISSION_DENIED',
+        message:'This project does not have access to publisher model gemini-4-neon.'}}),
+        {status:403,headers:{'content-type':'application/json'}});
+    }
     if (scenario === 'not_found') {
       return new Response(JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', message: 'SECRET_PROMPT_SHOULD_NOT_LOG model missing' } }), {
         status: 404,
@@ -116,18 +120,18 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
     }
     if (scenario === 'truncated') {
       return new Response(JSON.stringify({
-        modelVersion: 'gemini-3.8-flash-001',
+        modelVersion: 'gemini-4-neon-001',
         candidates: [{ content: { role: 'model', parts: [{ text: 'Partial' }] }, finishReason: 'MAX_TOKENS' }],
       }), { headers: { 'content-type': 'application/json' } });
     }
     if (scenario === 'blocked') {
       return new Response(JSON.stringify({
-        modelVersion: 'gemini-3.8-flash-001',
+        modelVersion: 'gemini-4-neon-001',
         candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'SAFETY' }],
       }), { headers: { 'content-type': 'application/json' } });
     }
     return new Response(JSON.stringify({
-      ...(scenario === 'ok' ? { modelVersion: 'gemini-3.8-flash-001' } : {}),
+      ...(scenario === 'ok' ? { modelVersion: 'gemini-4-neon-001' } : {}),
       candidates: [{ content: { role: 'model', parts: [{ text: markdownReply }] }, finishReason: 'STOP' }],
       usageMetadata: {
         promptTokenCount: 120,
@@ -181,11 +185,11 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
     const okRes = await callChat(baseBody);
     assert.equal(okRes.status, 200);
     assert.equal(okRes.payload.text, markdownReply);
-    assert.equal(okRes.payload.model, 'gemini-3.8-flash');
-    assert.equal(okRes.payload.modelVersion, 'gemini-3.8-flash-001');
+    assert.equal(okRes.payload.model, 'gemini-4-neon');
+    assert.equal(okRes.payload.modelVersion, 'gemini-4-neon-001');
 
     const sent = sentBodies[0];
-    assert.ok(sent.url.includes('/models/gemini-3.8-flash:generateContent'));
+    assert.ok(sent.url.includes('/models/gemini-4-neon:generateContent'));
     assert.equal(sent.body.generationConfig.temperature, undefined);
     assert.equal(sent.body.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
     assert.equal(sent.body.contents[0].role, 'user');
@@ -199,9 +203,18 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
     scenario = 'no_version';
     const noVerRes = await callChat(baseBody);
     assert.equal(noVerRes.status, 200);
-    assert.equal(noVerRes.payload.model, 'gemini-3.8-flash');
+    assert.equal(noVerRes.payload.model, 'gemini-4-neon');
     assert.equal('modelVersion' in noVerRes.payload, false);
 
+    scenario = 'no_neon';
+    const before=sentBodies.length;
+    const fallback=await callChat({...baseBody,model:'other-model'});
+    assert.equal(fallback.status,200);
+    assert.equal(fallback.payload.model,'gemini-4-hydrogen');
+    assert.equal(sentBodies.length,before+2);
+    assert.match(sentBodies[before].url,/gemini-4-neon:generateContent/);
+    assert.match(sentBodies[before+1].url,/gemini-4-hydrogen:generateContent/);
+    assert.deepEqual(sentBodies[before+1].body,sentBodies[before].body);
     scenario = 'truncated';
     const truncRes = await callChat(baseBody);
     assert.equal(truncRes.status, 502);
@@ -229,7 +242,7 @@ test('chat API uses MEDIUM thinking without deprecated temperature, preserves Ma
     globalThis.fetch = fetchBefore;
     console.info = infoBefore;
     console.error = errorBefore;
-    for (const k of ['VERCEL_ENV', 'GEMINI_API_KEY', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'DISABLE_AI', 'GOOGLE_VERTEX_CREDENTIALS_JSON', 'GEMINI_FLASH_MODEL']) {
+    for (const k of ['VERCEL_ENV', 'GEMINI_API_KEY', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'DISABLE_AI', 'GOOGLE_VERTEX_CREDENTIALS_JSON']) {
       if (savedEnv[k] === undefined) delete process.env[k];
       else process.env[k] = savedEnv[k];
     }

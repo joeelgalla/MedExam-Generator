@@ -16,8 +16,8 @@ function AssistantText({text}:{text:string}){
 function ModelLabel({reply}:{reply:TutorReply}){
   const id=reply.modelVersion || reply.model;
   if(!id)return null;
-  const label=id.replace(/^gemini-(\d+(?:\.\d+)?)-(flash|pro)$/i,(_,v,variant)=>
-    'Gemini '+v+' '+variant[0].toUpperCase()+variant.slice(1));
+  const label=id.replace(/^gemini-4-(neon|hydrogen)(?:-\d+)?$/i,(_,variant)=>
+    'Gemini 4 '+variant[0].toUpperCase()+variant.slice(1));
   return <span className="text-xs font-normal text-slate-500 break-all" title={
     (reply.model?'Requested '+reply.model:'')+(reply.modelVersion?' · Returned '+reply.modelVersion:'')
   }>{label}</span>;

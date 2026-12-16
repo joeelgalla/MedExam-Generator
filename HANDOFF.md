@@ -1,12 +1,20 @@
 # Handoff
 
+## 2026-12-16 - Model selection and cited pages
+
+The only generation models are Gemini 4 Neon and Hydrogen. Writing uses the writer setting. Chat and source analysis use the tutor setting. Both default to Neon. A model-specific access error can switch once to Hydrogen with the same credentials and remaining time. Keep OCR, transcription and the separate blind check on Hydrogen. The earlier single-model routing is superseded. Availability of one Google product or key does not establish access for another service account.
+
+Passages are preselected outside the client. Review each cited page individually when building an index. Preserve existing hand-selected boxes. A document-wide score threshold can discard a second page that explains a different part of the case. Leave a reference unmarked if no relevant passage can be identified. The reader groups those under Reference only. Matched source quotations remain a separate, exact-text feature.
+
+Type checking, 143 automated tests and a production build passed. Desktop and mobile-width Chromium checks used isolated account data, including a three-page example, a mixed reference and a simulated tutor reply. No live inference or physical phone test.
+
 ## 2026-12-16 - Review PDFs and tutor
 
 The reader loads a private, read-only document index on entering review for a compatible course project. The SQL for new installations is in `supabase/migration.sql`. Provision the directory and ordered parts together, outside Git. A document's bytes are checked against its SHA-256 before rendering. A failed network request retains completed parts in memory for Retry. The browser releases that cache on leaving the project or signing out. The originals stay outside the project JSON, sharing, exports and AI payloads.
 
 Question references are preselected navigation aids. AI source checks use a separate exact-text search on the quoted pages. Tables, image text and multi-column layouts can prevent an exact match. Keep the unmarked page available in those cases. Both server and PDF locator use `lib/quoteBoundary.ts`. Preserve that check when changing how text is normalized.
 
-Tutor chat and source analysis use the configured Flash model with medium thinking. Source analysis sends structured evidence alongside a compatibility text field. The client renders evidence as plain text, and formats assistant replies separately. Keep chat transient. Errors and incomplete generations stay out of the next turn. Question generation and its checker still share the configured question model.
+Tutor chat and source analysis use medium thinking. Source analysis sends structured evidence alongside a compatibility text field. The client renders evidence as plain text, and formats assistant replies separately. Keep chat transient. Errors and incomplete generations stay out of the next turn.
 
 Checked with 141 tests, type checking, a production build, and isolated Chromium at 390 and 1240 px against a simulated account. Verified a review link to a specific question, passage navigation, continuous browsing, zoom, exact quote placement, formatted replies and retry. AI responses were simulated. No live inference or physical phone test.
 

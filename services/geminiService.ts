@@ -102,7 +102,7 @@ export const sendChatMessage = async (
 };
 
 // Both built-in generation and the external packet use the same project recipe.
-export const generateExam = async (project: Project): Promise<{questions:ExamQuestion[];excluded:number;missingObjectives:string[];checkUnavailable:number}> => {
+export const generateExam = async (project: Project): Promise<{questions:ExamQuestion[];excluded:number;missingObjectives:string[];checkUnavailable:number;modelNote:string}> => {
   if (project.activeExam.questionCount > MAX_BUILTIN_QUESTIONS) throw new Error('Built-in generation supports up to 20 questions per set. For a full mock, download the AI packet and import the returned exam.');
   const prompt=buildGenerationPrompt(project);
   const plan=generationObjectivePlan(project,project.activeExam.selectedSectionIds||project.blueprint.map(s=>s.id),project.activeExam.questionCount);
@@ -115,5 +115,8 @@ export const generateExam = async (project: Project): Promise<{questions:ExamQue
   const report=data.qualityReport;
   if(!report || report.retained!==checkedQuestions.length || !Array.isArray(report.excluded))throw new Error('Question checking did not return a complete report. The set was not saved.');
   const {questions}=verifyGeneratedSet(checkedQuestions,project,true);
-  return {questions,excluded:project.activeExam.questionCount-questions.length,missingObjectives:plan.filter(id=>!questions.some(q=>q.metadata.objectiveIds?.[0]===id)),checkUnavailable:report.excluded.filter((x:{checkUnavailable?:boolean})=>x.checkUnavailable).length};
+  const modelNote = data.checkerModel !== 'gemini-4-hydrogen' ? ''
+    : data.model === 'gemini-4-neon' ? 'Neon wrote the questions. Hydrogen checked them.'
+    : data.model === 'gemini-4-hydrogen' ? 'Hydrogen wrote and checked the questions in separate passes.' : '';
+  return {questions,modelNote,excluded:project.activeExam.questionCount-questions.length,missingObjectives:plan.filter(id=>!questions.some(q=>q.metadata.objectiveIds?.[0]===id)),checkUnavailable:report.excluded.filter((x:{checkUnavailable?:boolean})=>x.checkUnavailable).length};
 };

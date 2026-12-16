@@ -42,6 +42,10 @@
 .reader-footer {font-size:13px; flex-wrap:wrap; color:#40516c; gap:6px; padding-block:6px;}
 .reader-footer button {min-height:32px; padding:0 8px; color:#2050a2;}
 .reader-footer button[aria-current] {background:#e0edff; color:#153b88;}
+.reader-page-group {display:flex; flex-wrap:wrap; align-items:center; gap:3px;}
+.reader-page-group + .reader-page-group {border-left:1px solid #d4dde9; padding-left:10px; margin-left:4px;}
+.reader-page-group button {gap:5px; font-variant-numeric:tabular-nums;}
+.reader-page-count {background:#ffefc0; color:#75420c; min-width:16px; padding:0 3px; line-height:16px; font-size:11px; border-radius:5px;}
 .reader-help { margin-left:auto; font-size:12px; }
 .reader-message {position:absolute; top:50%;left:50%;transform:translate(-50%,-50%); background:white; padding:16px; border-radius:10px; color:#415574; z-index:1;}
 .reader-message button { margin-top:8px; color:#1d4ed8; }
@@ -74,6 +78,8 @@
   .reader-page-nav input {font-size:16px;width:3.3em;}
   .reader-page-nav, .reader-tools { font-size:12px; }
   .reader-help {display:none;}
+  .reader-page-group + .reader-page-group {border:0; margin:0; padding:0;}
+  .reader-page-group button {padding-inline:6px;}
   .reader-footer {padding-bottom:max(6px,env(safe-area-inset-bottom));}
   .reader-find button[role=switch] {gap:5px;padding:0 6px;}
   .reader-find button[role=switch] svg { display:none; }

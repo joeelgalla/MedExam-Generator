@@ -4,7 +4,7 @@ import { MAX_CONTEXT_CHARS } from '../lib/requestLimits.js';
 import { aiDisabled } from '../lib/server/aiPolicy.js';
 import { requireAIUser } from '../lib/server/aiAuth.js';
 import { generationError } from '../lib/server/generationError.js';
-import { createGeminiClient, hasGeminiConfig, questionModel } from '../lib/server/geminiClient.js';
+import { createGeminiClient, hasGeminiConfig, generateForRole, HYDROGEN, responseModelMeta, safeErrorSummary } from '../lib/server/geminiClient.js';
 
 import { SYSTEM_INSTRUCTION } from '../lib/examRules.js';
 import {verifyDraft} from '../lib/server/generationVerifier.js';
@@ -50,9 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? ThinkingLevel.MEDIUM
         : ThinkingLevel.LOW;
 
-    const model = questionModel(process.env);
-    const response = await ai.models.generateContent({
-      model,
+    const {model,response} = await generateForRole(ai, 'writer', {
       contents: prompt,
       config: {
         httpOptions:{timeout:210000},
@@ -134,15 +132,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (parsed.exam && Array.isArray(parsed.exam)) {
         if(!parsed.exam.length||parsed.exam.length>count)return res.status(502).json({error:'The draft did not match the requested size. Your existing exams are unchanged.',code:'invalid_draft'});
         const draft=validateGeneratedQuestions(parsed.exam);
-        const result=await verifyDraft(ai,model,draft,files,difficulty,objectiveWordings,req.body.recheckTasks,req.body.requiredRechecks,startedAt+290000,examReferences);
+        const result=await verifyDraft(ai,HYDROGEN,draft,files,difficulty,objectiveWordings,req.body.recheckTasks,req.body.requiredRechecks,startedAt+290000,examReferences);
         if(!result.exam.length)return res.status(502).json({error:'No draft questions passed source and answer checking. Your existing exams are unchanged. Select more relevant material or a smaller set.',code:'quality_check'});
-        return res.status(200).json({exam:result.exam,qualityReport:{draft:parsed.exam.length,retained:result.exam.length,excluded:result.excluded}});
+        return res.status(200).json({...responseModelMeta(model,response),checkerModel:HYDROGEN,exam:result.exam,qualityReport:{draft:parsed.exam.length,retained:result.exam.length,excluded:result.excluded}});
       }
     }
 
     return res.status(500).json({ error: 'Invalid response format from AI.' });
   } catch (error: any) {
-    console.error('Generate API Error:', error);
+    console.error('Generate API Error:', safeErrorSummary(error));
 
     const failure=generationError(error?.message || String(error));
     return res.status(failure.status).json({error:failure.error,code:failure.code});

@@ -1,7 +1,7 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, type GenerateContentParameters } from '@google/genai';
 
-export const DEFAULT_QUESTION_MODEL = 'gemini-3.8-flash';
-export const DEFAULT_FLASH_MODEL = 'gemini-3.8-flash';
+export const NEON = 'gemini-4-neon';
+export const HYDROGEN = 'gemini-4-hydrogen';
 export const DEFAULT_VERTEX_PROJECT = 'ai-assistant-cli-490505';
 export const DEFAULT_VERTEX_LOCATION = 'global';
 
@@ -30,12 +30,46 @@ export function geminiRoute(env: NodeJS.ProcessEnv = process.env): 'vertex' | 'a
   return env.GOOGLE_VERTEX_CREDENTIALS_JSON?.trim() ? 'vertex' : 'api_key';
 }
 
-export function questionModel(env: NodeJS.ProcessEnv = process.env): string {
-  return env.GEMINI_QUESTION_MODEL?.trim() || DEFAULT_QUESTION_MODEL;
+// Only the two approved IDs can reach the SDK. Keep writing and tutoring
+// independently configurable, without trusting a client or an old override.
+export function primaryModel(role: 'writer' | 'tutor', env: NodeJS.ProcessEnv = process.env) {
+  const value = role === 'writer' ? env.GEMINI_QUESTION_MODEL : env.GEMINI_TUTOR_MODEL;
+  return value?.trim() === HYDROGEN ? HYDROGEN : NEON;
 }
 
-export function flashModel(env: NodeJS.ProcessEnv = process.env): string {
-  return env.GEMINI_FLASH_MODEL?.trim() || DEFAULT_FLASH_MODEL;
+function neonUnavailable(error: unknown): boolean {
+  const e = error as {status?: number; code?: number; message?: string} | null;
+  const status = e?.status ?? e?.code;
+  if (status !== 403 && status !== 404) return false;
+  const message = e?.message ?? '';
+  if (/quota|billing|payment|api key|credential|service.disabled|authentication|safety|blocked content/i.test(message)) return false;
+  return /gemini-4-neon|publisher model|access to (?:this |the )?model|model (?:is )?not (?:found|available|enabled|supported)|verified enterprise/i.test(message);
+}
+
+// An entitlement refusal happens before generation. Do not retry a timeout,
+// quota failure, incomplete answer or any request that may have produced tokens.
+// Reuse the exact same provider and credentials for the one permitted fallback.
+export async function generateForRole(
+  ai: GoogleGenAI,
+  role: 'writer' | 'tutor',
+  request: Omit<GenerateContentParameters, 'model'>,
+) {
+  const model = primaryModel(role);
+  const start = Date.now();
+  try {
+    const response = await ai.models.generateContent({ ...request, model });
+    return {model, response};
+  } catch (error) {
+    if (model !== NEON || !neonUnavailable(error)) throw error;
+    const timeout = request.config?.httpOptions?.timeout;
+    const remaining = timeout === undefined ? undefined : timeout - (Date.now() - start);
+    if (remaining !== undefined && remaining <= 0) throw error;
+    const response = await ai.models.generateContent({
+      ...request, model: HYDROGEN,
+      config: { ...request.config, httpOptions: { ...request.config?.httpOptions, timeout: remaining } },
+    });
+    return {model:HYDROGEN, response};
+  }
 }
 
 export function responseModelMeta(

@@ -127,16 +127,16 @@ test('analysis API checks model quotes, returns finding/analysis/evidence and mo
   const request=new Request(input,init);
   if(request.url.includes('/auth/v1/user'))return new Response(JSON.stringify({id:'synthetic-user',is_anonymous:false}),{headers:{'content-type':'application/json'}});
   calls++;const body=JSON.parse(await request.text());
-  assert.ok(request.url.includes('/models/gemini-3.8-flash:generateContent'));
+  assert.ok(request.url.includes('/models/gemini-4-neon:generateContent'));
   assert.equal(body.generationConfig.temperature,undefined);
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'MEDIUM');
   assert.equal(body.generationConfig.responseMimeType,'application/json');
   assert.ok(body.generationConfig.responseSchema.properties.evidence);
   if(scenario==='busy')return new Response(JSON.stringify({error:{code:503,status:'UNAVAILABLE',message:'This model is currently experiencing high demand.'}}),{status:503,headers:{'content-type':'application/json'}});
-  if(scenario==='truncated')return new Response(JSON.stringify({modelVersion:'gemini-3.8-flash-001',candidates:[{content:{role:'model',parts:[{text:'{"finding":"partial"'}]},finishReason:'MAX_TOKENS'}]}),{headers:{'content-type':'application/json'}});
-  if(scenario==='blocked')return new Response(JSON.stringify({modelVersion:'gemini-3.8-flash-001',candidates:[{content:{role:'model',parts:[]},finishReason:'SAFETY'}]}),{headers:{'content-type':'application/json'}});
+  if(scenario==='truncated')return new Response(JSON.stringify({modelVersion:'gemini-4-neon-001',candidates:[{content:{role:'model',parts:[{text:'{"finding":"partial"'}]},finishReason:'MAX_TOKENS'}]}),{headers:{'content-type':'application/json'}});
+  if(scenario==='blocked')return new Response(JSON.stringify({modelVersion:'gemini-4-neon-001',candidates:[{content:{role:'model',parts:[]},finishReason:'SAFETY'}]}),{headers:{'content-type':'application/json'}});
   const answer=scenario==='matched'?result:{...result,evidence:[{fileId:0,quote:'A completely invented passage in a real file.'}]};
-  return new Response(JSON.stringify({modelVersion:'gemini-3.8-flash-001',candidates:[{content:{role:'model',parts:[{text:JSON.stringify(answer)}]},finishReason:'STOP'}]}),{headers:{'content-type':'application/json'}});
+  return new Response(JSON.stringify({modelVersion:'gemini-4-neon-001',candidates:[{content:{role:'model',parts:[{text:JSON.stringify(answer)}]},finishReason:'STOP'}]}),{headers:{'content-type':'application/json'}});
  };
  try {
   const bundle=await build({entryPoints:['api/analyze.ts'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external'});
@@ -150,8 +150,8 @@ test('analysis API checks model quotes, returns finding/analysis/evidence and mo
     assert.equal(payload.finding,'partial');
     assert.equal(payload.analysis,'This supports only part of the proposed answer.');
     assert.deepEqual(payload.evidence,[{fileId:0,quote:'An image table lists blue\n  and green objects.'}]);
-    assert.equal(payload.model,'gemini-3.8-flash');
-    assert.equal(payload.modelVersion,'gemini-3.8-flash-001');
+    assert.equal(payload.model,'gemini-4-neon');
+    assert.equal(payload.modelVersion,'gemini-4-neon-001');
    }
    if(name==='invented')assert.match(payload.error,/checked quotation/);
    if(name==='busy')assert.match(payload.error,/temporarily busy/);

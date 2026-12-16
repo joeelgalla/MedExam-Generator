@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 - Gemini 4 and passage navigation
+
+Restricted AI routes to Neon and Hydrogen. Neon handles chat, source analysis and question writing by default. Hydrogen checks the answers, reads images and transcribes media. A Neon access refusal can switch once to Hydrogen. Added model labels, generation notices and tests for routing, refusals and error handling.
+
+The reader shows a passage count on each marked page and separates unmarked references from highlighted pages. With highlights off, all citations stay available in page order.
+
 ## 2026-12-16 - Open original pages in review
 
 Added an owner-only PDF reader to submitted questions and Progress, keyboard and button passage navigation, a highlight switch, zoom and continuous scrolling. A question picker supports direct review links. Matching course text follows citation order. Fetched quotes can open their original pages with exact matches highlighted.

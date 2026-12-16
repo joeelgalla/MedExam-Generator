@@ -2,7 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { aiDisabled } from '../lib/server/aiPolicy.js';
 import { requireAIUser } from '../lib/server/aiAuth.js';
 import { billingError } from '../lib/server/billingError.js';
-import { createGeminiClient, flashModel, hasGeminiConfig } from '../lib/server/geminiClient.js';
+import { ThinkingLevel } from '@google/genai';
+import { createGeminiClient, HYDROGEN, hasGeminiConfig, responseModelMeta, safeErrorSummary } from '../lib/server/geminiClient.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (aiDisabled(process.env)) return res.status(503).json({ error: 'AI extraction is disabled on this preview.' });
@@ -31,7 +32,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : "Transcribe all legible text from this image exactly as it appears. Do not summarize, just output the text content.";
 
     const response = await ai.models.generateContent({
-      model: flashModel(process.env),
+      model: HYDROGEN,
+      config: {thinkingConfig:{thinkingLevel:ThinkingLevel.LOW}},
       contents: [
         {
           parts: [
@@ -42,15 +44,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ]
     });
 
+    const finish=response.candidates?.[0]?.finishReason;
+    if (finish && finish!=='STOP') {
+      return res.status(502).json({error:'Transcription was incomplete. Try a shorter file.'});
+    }
     if (!response.text) {
       return res.status(400).json({
         error: type === 'media' ? 'Could not transcribe media.' : 'No text identified in image.'
       });
     }
 
-    return res.status(200).json({ text: response.text });
+    return res.status(200).json({ text: response.text, ...responseModelMeta(HYDROGEN,response) });
   } catch (error) {
-    console.error('OCR API Error:', error);
+    console.error('OCR API Error:', safeErrorSummary(error));
     const billing = billingError(error);
     if (billing) return res.status(billing.status).json(billing);
     return res.status(500).json({ error: 'Failed to process file.' });

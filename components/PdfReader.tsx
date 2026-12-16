@@ -90,6 +90,24 @@ export default function PdfReader({library,citations:original,target,close}:Prop
   const end=Math.min(layout.pages.length,pageAt(layout.pages,scroll+box.height)+1);
   const options=useMemo(()=>[...new Set([...citations.map(c=>c.doc),initial.doc,...docs.map((_,i)=>i)])],[citations,docs,initial.doc]);
   const cited=useMemo(()=>citations.filter(c=>c.doc===position.doc).sort((a,b)=>a.page-b.page),[citations,position.doc]);
+  const marked = cited.filter(c=>c.marks.length>0);
+  const unmarked = cited.filter(c=>!c.marks.length);
+  function pageLinks(group:SourcePage[], label:string) {
+    if(!group.length)return null;
+    return <div className="reader-page-group" role="group" aria-label={label}>
+      <span>{label}</span>
+      {group.map(c=>{
+        const number=pageLabel(doc,c.page);
+        const count=c.marks.length;
+        const description=highlight ? (count ? count+(count===1?' passage':' passages') : 'no marked passage') : '';
+        return <button type="button" key={c.page} aria-current={page===c.page?'page':undefined}
+          aria-label={['Page '+number,description].filter(Boolean).join(', ')}
+          title={description||undefined} onClick={()=>goTo(c.doc,c.page)}>
+          {number}{highlight && count>0 && <span className="reader-page-count" aria-hidden="true">{count}</span>}
+        </button>;
+      })}
+    </div>;
+  }
 
   useLayoutEffect(()=>{
     const modal=dialog.current!,container=area.current!;
@@ -241,7 +259,7 @@ export default function PdfReader({library,citations:original,target,close}:Prop
               }else area.current?.focus({preventScroll:true});
             }}><Highlighter/><span>Highlights</span><i/></button>
           {highlight && <>
-            <span role="status" className="reader-count">{marks.length ? (position.hit<0?'–':position.hit+1)+' / '+marks.length:'No matches'}</span>
+            <span role="status" className="reader-count" title="Current passage / total passages">{marks.length ? (position.hit<0?'–':position.hit+1)+' / '+marks.length:'No matches'}</span>
             <button type="button" aria-label="Previous passage" title="Previous passage (↑ or Shift+Enter)" disabled={!canStep} onClick={()=>step(-1)}><ChevronUp/></button>
             <button type="button" aria-label="Next passage" title="Next passage (↓ or Enter)" disabled={!canStep} onClick={()=>step(1)}><ChevronDown/></button>
           </>}
@@ -261,9 +279,11 @@ export default function PdfReader({library,citations:original,target,close}:Prop
         </div>
       </div>
       <footer className="reader-footer">
-        <span>{cited.length?(quoteMode?'Quoted pages':'Cited pages'):'Browsing'}</span>
-        {cited.map(c=><button type="button" key={c.page} aria-current={page===c.page?'page':undefined}
-          onClick={()=>goTo(c.doc,c.page)}>{pageLabel(doc,c.page)}</button>)}
+        {!cited.length && <span>Browsing</span>}
+        {highlight ? <>
+          {pageLinks(marked,'Highlighted pages')}
+          {pageLinks(unmarked,quoteMode?'Unmatched text':'Reference only')}
+        </> : pageLinks(cited,quoteMode?'Quoted pages':'Cited pages')}
         {highlight && pdf && !marks.some(m=>m.doc===position.doc&&m.page===page) &&
           <span className="text-xs text-slate-600">{quoteMode?'No exact text match on this page':'No highlight on this page'}</span>}
         <span className="reader-help">{canStep?'↑ ↓  Move between passages':'Scroll to read'}　 Esc  Close</span>
