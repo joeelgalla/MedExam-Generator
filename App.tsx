@@ -1,3 +1,6 @@
+import { reviewView } from './services/writtenLesson';
+import { ReviewAccess } from './components/ReviewAccess';
+import { attachReviewSources } from './services/reviewSources';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ExamQuestion, Project, BlueprintSection, ChatMessage } from './types';
@@ -12,8 +15,8 @@ import ProjectExamTools from './components/ProjectExamTools';
 import ExamGeneratorPanel from './components/ExamGeneratorPanel';
 import ProjectMaterials from './components/ProjectMaterials';
 import WorkspaceDialog from './components/WorkspaceDialog';
-import {projectLock} from './services/projectLock';
-import {cachedProjects,cacheProject} from './services/localProjects';
+import {projectLock, type LockState} from './services/projectLock';
+import {cachedProject,cachedProjects,cacheProject} from './services/localProjects';
 import {emptyExam,importProject,parseProjectExam,addExam,beginProjectExam,submitProjectExam,downloadText,accountCopy,allowsOnlineAI} from './services/projectWorkflow';
 import {questionSources} from './services/generationPrompt';
 import ProjectForm from './components/ProjectForm'; // IMPORT PROJECT FORM
@@ -38,6 +41,7 @@ function App() {
   const [savingToAccount,setSavingToAccount]=useState(false);
   const savingToAccountRef=useRef(false);
   const [otherTab,setOtherTab]=useState(false);
+  const [lockState,setLockState]=useState<LockState>('opening');
   const [lockMessage,setLockMessage]=useState('');
   const lockController=useRef<ReturnType<typeof projectLock>|null>(null);
   const loadingRef=useRef(false);
@@ -119,23 +123,35 @@ function App() {
     if(!activeProject?.id)return;
     if(!navigator.locks){setOtherTab(false);otherTabRef.current=false;return;}
     const id=activeProject.id;
-    const controller=projectLock({name:`medexam-project-${id}`,locks:navigator.locks,channel:new BroadcastChannel(`medexam-control-${id}`),
-      onState:(state,message)=>{const blocked=state!=='ready';otherTabRef.current=blocked;setOtherTab(blocked);setLockMessage(message||'');},
+    const reloadKey='medexam-last-writer:'+id;
+    let restore=false,alive=true;
+    try {
+      const left=Number(sessionStorage.getItem(reloadKey));
+      sessionStorage.removeItem(reloadKey);
+      restore=(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload' && Date.now()-left<30000;
+    } catch { /* Storage can be disabled. A normal handoff still works. */ }
+    const controller=projectLock({restore,name:`medexam-project-${id}`,locks:navigator.locks,channel:new BroadcastChannel(`medexam-control-${id}`),
+      onState:(state,message)=>{setLockState(state);const blocked=state!=='ready';otherTabRef.current=blocked;setOtherTab(blocked);setLockMessage(message||'');},
       beforeRelease:async()=>{
         if(loadingRef.current||savingToAccountRef.current)throw new Error('An operation is still running.');
         const latest=projectRef.current;if(!latest||latest.id!==id)return;
         const timer=cloudTimers.current.get(id);if(timer)clearTimeout(timer);cloudTimers.current.delete(id);
-        try{const saved=await saveProject(latest);projectRef.current=saved;setActiveProject(saved);setSaveMessage('Saved before switching tabs');}
+        try{const saved=await saveProject(latest);if(!alive||projectRef.current?.id!==id)return;projectRef.current=saved;setActiveProject(saved);setSaveMessage('Saved before switching tabs');}
         catch(e){setSaveFailed(true);setSaveMessage('Could not save before switching tabs. Reconnect here, then try again.');throw e;}
       },
       afterAcquire:async()=>{
         const current=projectRef.current;if(!current||current.id!==id)return;
-        const latest=(await cachedProjects(current.userId)).find(p=>p.id===id);
-        if(latest&&latest.lastModified>=current.lastModified){projectRef.current=latest;setActiveProject(latest);setProjects(prev=>prev.map(p=>p.id===id?latest:p));}
+        const latest=await cachedProject(current);
+        if(!alive||projectRef.current?.id!==id)return;
+        if(latest&&latest.lastModified>current.lastModified){projectRef.current=latest;setActiveProject(latest);setProjects(prev=>prev.map(p=>p.id===id?latest:p));}
       }
     });
     lockController.current=controller;
-    return()=>{controller.dispose();lockController.current=null;};
+    const remember=(event:PageTransitionEvent)=>{
+      if(!event.persisted&&controller.isWriter())try{sessionStorage.setItem(reloadKey,String(Date.now()));}catch{}
+    };
+    window.addEventListener('pagehide',remember);
+    return()=>{alive=false;window.removeEventListener('pagehide',remember);controller.dispose();lockController.current=null;};
   },[activeProject?.id]);
   useEffect(()=>{const header=workspaceHeader.current;if(!header)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty('--workspace-header-height',`${header.getBoundingClientRect().height}px`));observer.observe(header);return()=>observer.disconnect();},[activeProject?.id]);
   useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[activeTab,activeProject?.id]);
@@ -324,7 +340,7 @@ function App() {
       const allFiles = questionSources(activeProject,question);
 
       if (allFiles.length === 0) {
-          return "No source files available to search.";
+          return "Error: Attach matching files through Materials to search their text.";
       }
 
       return await getQuestionSourceAnalysis(question, allFiles);
@@ -343,10 +359,6 @@ function App() {
 
       if(!aiAllowed()) return 'AI access is unavailable; use the source documents or external AI packet.';
       const allFiles = questionSources(activeProject,question);
-
-      if (allFiles.length === 0) {
-          return "No source files available for this project.";
-      }
 
       return await sendChatMessage(question, allFiles, history, userMessage);
   };
@@ -416,7 +428,7 @@ function App() {
   const handleDownload = () => {
     if (!activeProject) return;
     logEvent('feature_used', { feature: 'export_txt' });
-    const { questions, userAnswers } = activeProject.activeExam;
+    const { questions, userAnswers } = reviewView(activeProject).activeExam;
     const content = questions.map((q, i) => `
 Q${i+1}. ${q.vignette}
 ${q.leadIn}
@@ -637,11 +649,13 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   }
 
   // --- VIEW: PROJECT WORKSPACE ---
-  const { activeExam, examHistory } = activeProject;
+  const { activeExam, examHistory } = (activeTab==='analytics' || (activeTab==='exam' && activeProject.activeExam.status==='completed')) ? reviewView(activeProject) : activeProject;
   // Show the saved exam's current name; attempts keep a copy of the name from when they started.
   const examTitle=(activeProject.savedExams||[]).find(e=>e.examId===activeExam.examId)?.title||activeExam.title;
   // Question reports are stored per account, so they need the signed-in owner of this project.
   const reportsEnabled=isSupabaseConfigured&&!localMode&&Boolean(currentUserId)&&activeProject.userId===currentUserId;
+  const canConfigureTutor=reportsEnabled && activeProject.storageMode!=='local';
+  const showTutor=allowsOnlineAI(activeProject) || canConfigureTutor;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col print:bg-white">
@@ -699,13 +713,25 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-grow print:max-w-none print:p-0">
         <QuestionReportScope enabled={reportsEnabled} project={activeProject} store={supabaseReportStore}>
+        <ReviewAccess.Provider value={canConfigureTutor ? {
+          enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
+          files:q=>questionSources(activeProject,q),materials:()=>setActiveTab('materials'),
+          enable:()=>{const p=projectRef.current;if(p?.id===activeProject.id)void updateActiveProject({...p,allowOnlineAI:true},true);},
+          attach:async text=>{
+            const p=projectRef.current;
+            if(!p || p.id!==activeProject.id || p.userId!==currentUserId || otherTabRef.current)throw new Error('Reopen this project in the active tab before attaching files.');
+            await updateActiveProject(attachReviewSources(p,text),true);
+          }
+        }:null}>
         <FlagNoteScope enabled={reportsEnabled} project={activeProject} store={supabaseFlagNoteStore}>
         {savingToAccount&&<div role="status" className="fixed inset-0 z-50 bg-white/90 flex items-center justify-center p-6 text-center font-semibold">Saving to your account. Your original device copy is kept as a backup…</div>}
         <div className="mb-5 text-sm flex flex-wrap gap-x-4 gap-y-2 items-center justify-between print:hidden"><span role="status" className={saveFailed?'text-red-700 font-semibold':'text-slate-500'}>{saveMessage}</span>{saveFailed&&<><button className="underline" onClick={()=>persist(activeProject)}>Retry save</button><button className="underline" onClick={()=>downloadText(`${activeProject.name}.project-backup.json`,JSON.stringify({format:'medexam-project-backup',version:1,project:activeProject}))}>Download recovery backup</button></>}{activeProject.storageMode==='local'&&(isAuthenticated?<button disabled={savingToAccount||otherTab} className="text-blue-700 underline" onClick={handleSaveToAccount}>{savingToAccount?'Saving…':'Save to my account'}</button>:<a className="text-blue-700 underline" href={`/?signin=1&localProject=${encodeURIComponent(activeProject.id)}`}>Sign in to sync across devices</a>)}</div>
         {error&&activeTab!=='generate'&&<div role="alert" className="p-4 mb-4 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">{error}</div>}
         {activeProject.syncNotice&&<p role="status" className="p-3 mb-4 bg-amber-50 text-amber-900 rounded">{activeProject.syncNotice} <a className="underline" href="/?local=1">Open device projects</a></p>}
         {generationNotice&&<p role="status" className="p-3 mb-4 bg-blue-50 text-blue-800 rounded">{generationNotice}</p>}
-        {otherTab&&<div role="alert" className="p-4 rounded-xl border border-amber-200 bg-amber-50 mb-5 flex flex-wrap justify-between gap-4 items-center"><div><p className="font-medium text-amber-950">This project is active in another tab</p><p className="text-sm text-amber-900 mt-1">{lockMessage||'Continue here to bring over the latest saved answers. Or close the other tab; this one will become ready automatically.'}</p></div><button className="action-secondary" onClick={()=>{setLockMessage('Asking the other tab to save and switch. If it uses an older app version, close it and this tab will recover automatically.');lockController.current?.useHere();}}>Use this tab</button></div>}
+        {otherTab&&lockState==='error'&&<p role="alert" className="text-red-700 mb-4">Could not load the saved project. {lockMessage}</p>}
+        {otherTab&&lockState==='transferring'&&<p role="status" className="text-slate-600 mb-4">{lockMessage}</p>}
+        {otherTab&&lockState==='waiting'&&<div role="alert"  className="p-4 rounded-xl border border-amber-200 bg-amber-50 mb-5 flex flex-wrap justify-between gap-4 items-center"><div><p className="font-medium text-amber-950">This project is active in another tab</p><p className="text-sm text-amber-900 mt-1">{lockMessage||'Continue here to bring over the latest saved answers. Or close the other tab; this one will become ready automatically.'}</p></div><button className="action-secondary" onClick={()=>{setLockMessage('Asking the other tab to save and switch. If it uses an older app version, close it and this tab will recover automatically.');lockController.current?.useHere();}}>Use this tab</button></div>}
         {activeExam.status==='active'&&activeExam.endsAt&&<ExamTimer key={activeExam.attemptId} endsAt={activeExam.endsAt} answered={Object.keys(activeExam.userAnswers).length} total={activeExam.questions.length}/>}
 
         {activeTab==='overview'&&<ProjectExamTools key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={exam=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam),true);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>setActiveTab('exam')} onMaterials={()=>setActiveTab('materials')}/>}
@@ -717,7 +743,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             <div className="animate-fadeIn print:hidden">
                 <h2 className="text-2xl font-bold text-slate-900 mb-6">Performance Analytics: {activeProject.name}</h2>
                 <ObjectiveCoveragePanel project={activeProject} onGenerate={()=>{void updateActiveProject({...activeProject,activeExam:{...activeProject.activeExam,practiceMode:'targeted',selectedSectionIds:undefined}});setActiveTab('generate');}}/>
-                <AnalyticsDashboard onlineTutor={allowsOnlineAI(activeProject)} registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
+                <AnalyticsDashboard onlineTutor={showTutor} registry={activeProject.registry} history={examHistory} onDeepDive={handleDeepDive} onChatSend={handleChatSend} />
             </div>
         )}
 
@@ -810,7 +836,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                         isSubmitted={activeExam.status === 'completed'}
                         hideMetadata={activeExam.status!=='completed'}
                         interactionDisabled={otherTab}
-                        privatePractice={!allowsOnlineAI(activeProject)}
+                        privatePractice={!showTutor}
                     />
                     )}
                 </GuidedReview>
@@ -847,6 +873,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         </>
         )}
         </FlagNoteScope>
+        </ReviewAccess.Provider>
         </QuestionReportScope>
       </main>
       

@@ -1,3 +1,4 @@
+import { ReviewAccess, ReviewSetup } from './ReviewAccess';
 import React, { useState, useRef, useEffect } from 'react';
 import { ExamQuestion, ChatMessage } from '../types';
 import { BookOpen, Search, Loader2, MessageSquare, Send, Sparkles, X } from 'lucide-react';
@@ -38,6 +39,12 @@ interface Props {
 }
 
 const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend, contentRef }) => {
+  const access = React.useContext(ReviewAccess);
+  const [showFiles,setShowFiles] = useState(false);
+  const [setup,setSetup] = useState<'chat'|'sources'|null>(null);
+  const files = access?.files(question);
+  const count = files?.length;
+  const allowed = access?.enabled ?? true;
   // Deep Dive state
   const [isDeepDiving, setIsDeepDiving] = useState(false);
   const [deepDiveContent, setDeepDiveContent] = useState<string | null>(null);
@@ -113,7 +120,17 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
     return () => container.removeEventListener('mouseup', handleMouseUp);
   }, [contentRef]);
 
+  useEffect(()=>{
+    if (allowed && setup==='chat') {
+      setSetup(null);
+      focusChatOnOpen.current=true;
+      setChatOpen(true);
+    }
+  },[allowed,setup]);
+
   const handleDeepDiveClick = async () => {
+    if (!allowed || count===0) { setSetup('sources'); return; }
+    setSetup(null);
     if (isDeepDiving) return;
     setDeepDiveError(null);
     setIsDeepDiving(true);
@@ -185,7 +202,10 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
             <Search className="w-3 h-3" /> Find supporting passages
           </button>}
           {!chatOpen && <button
-            onClick={() => { focusChatOnOpen.current = true; setChatOpen(true); }}
+            onClick={() => {
+              if(!allowed){setSetup('chat');return;}
+              setSetup(null);focusChatOnOpen.current=true;setChatOpen(true);
+            }}
             aria-expanded={false}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-full hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-sm"
           >
@@ -194,6 +214,17 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
         </div>
       )}
 
+      {access && setup && (!allowed || setup==='sources') &&
+        <ReviewSetup access={access} sources={setup==='sources'} count={count || 0} close={()=>setSetup(null)}/>}
+      {files && !!count && <details onToggle={e=>setShowFiles(e.currentTarget.open)} className="basis-full w-full text-xs leading-relaxed text-slate-700 print:hidden">
+        <summary className="cursor-pointer text-blue-800">Read matching material ({count})</summary>
+        <div className="mt-2 max-h-80 overflow-y-auto space-y-2">
+          {showFiles && files.map(file=><details key={file.id} className="bg-white rounded p-2 border">
+            <summary className="cursor-pointer font-medium break-words">{file.name}</summary>
+            <p className="mt-2 whitespace-pre-wrap break-words">{file.content}</p>
+          </details>)}
+        </div>
+      </details>}
       {deepDiveError && (
         <div role="alert" className="w-full basis-full mt-2 p-4 bg-amber-50 rounded-lg border border-amber-200">
           <p className="text-sm text-amber-950">{deepDiveError}</p>
@@ -218,7 +249,7 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
       )}
 
       {/* AI Tutor Chat */}
-      {chatOpen && <div ref={chatPanelRef} className="w-full basis-full mt-3 p-4 bg-indigo-50/40 rounded-lg border border-indigo-200 print:hidden">
+      {allowed && chatOpen && <div ref={chatPanelRef} className="w-full basis-full mt-3 p-4 bg-indigo-50/40 rounded-lg border border-indigo-200 print:hidden">
         <div className="flex items-center justify-between mb-2">
           <h5 className="text-xs font-bold text-indigo-800 uppercase tracking-wider flex items-center gap-2">
             <MessageSquare className="w-3 h-3" /> Ask the AI Tutor
@@ -227,7 +258,7 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
             className="p-1 rounded text-indigo-700 hover:bg-indigo-100"><X className="w-3.5 h-3.5" /></button>
         </div>
         <p className="text-xs text-slate-500 mb-3">
-          Follow-up questions about this question. Select any text above and tap "Ask about this" to ask about a specific phrase.
+          {count===0 ? 'No study files match this question. This chat can explain the case using general knowledge. Use Find supporting passages to attach sources.' : 'Select text above and tap “Ask about this” to ask about a specific phrase.'}
         </p>
 
         {chatMessages.length > 0 && (
@@ -277,7 +308,7 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
       </div>}
 
       {/* Floating "Ask about this" button (viewport-fixed) */}
-      {selectionPopup && (
+      {allowed && selectionPopup && (
         <button
           onMouseDown={(e) => { e.preventDefault(); handleAskAboutSelection(); }}
           style={{

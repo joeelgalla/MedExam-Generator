@@ -23,6 +23,14 @@ export async function cacheProject(project:Project,expectedLastModified?:string)
     t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error || new Error('Local save was interrupted.'));
   });
 }
+export async function cachedProject(project:Project):Promise<Project|undefined> {
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const r=d.transaction('projects','readonly').objectStore('projects').get(key(project));
+    r.onsuccess=()=>resolve(r.result?.project);
+    r.onerror=()=>reject(r.error);
+  });
+}
 export async function cachedProjects(userId='local'):Promise<Project[]> {
   const d=await db();
   return new Promise((resolve,reject)=>{

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 - Project ownership and case review
+
+Repaired recurring project lock after handoff and reload. Distinguished opening, waiting, saving and failed reads. Added diagnosis-first teaching and summary-only sheets, and removed the unrelated worked example from review. Added a read-only explanation overlay for old submissions and inline tutor settings with validated source-pack import. Verified 122 automated tests, type checking, production build, isolated three-tab switching, saved Results at 390/1280 px, Progress, and tutor consent with simulated replies.
+
 ## 2026-12-15 - Reference tables and worked comparisons
 
 Added accessible grouped readings in cases and Progress, plain text fallback for malformed tables, and an optional final comparison with a fixed scale and reduced-motion support. Added rendering and parser checks.

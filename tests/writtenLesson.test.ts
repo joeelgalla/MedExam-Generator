@@ -49,8 +49,36 @@ test('guided set hides teaching and answer hints until submission, then presents
   assert.match(mod.exports.incomplete,/Line 2: 12 \/ 13 \/ 14/);
   assert.doesNotMatch(active,/unwanted hint|1\.3|Signal|Reason|Topic cheat sheet|possibility/);
   assert.match(wrong,/Topic cheat sheet/);
+  assert.doesNotMatch(wrong,/Worked example|Choose a scale|Next step/);
   assert.match(wrong,/Second possibility.*First possibility.*Third possibility.*Fourth possibility/s);
   assert.match(blank,/Start with this clue/);
   assert.match(right,/Needs review \(1\)/);
   assert.match(right,/Your answer · Correct/);
+});
+
+test('a diagnosis and a summary work without a second case',()=>{
+  const current=sample.replace('Signal','Case: Example').split('\n\nWorked example')[0];
+  const lesson=parseLesson(current)!;
+  assert.equal(lesson.title,'Example');
+  assert.equal(parseSheet(lesson.sheet!)?.sections.length,1);
+  assert.equal(parseSheet('Unexpected\ntext'),null);
+});
+
+import { reviewView } from '../services/writtenLesson.ts';
+test('past scores and answer snapshots survive explanation updates, active and changed questions are excluded',()=>{
+  const q={id:1,vignette:'patient',leadIn:'task',options:{A:'a',B:'b',C:'c',D:'d'},correctAnswer:'C',metadata:{itemId:'item'},explanation:'old'};
+  const changed={...q,explanation:sample};
+  const attempt={status:'completed',questions:[q],score:1,answers:{1:'C'},flaggedQuestions:[1]};
+  const bank={questions:[changed],contentRevision:2};
+  const project={activeExam:attempt,examHistory:[attempt],savedExams:[bank]};
+  const view=(overrides:object={})=>reviewView({...project,...overrides} as any);
+  assert.equal(view().activeExam.questions[0].explanation,sample);
+  assert.equal(view().examHistory[0].questions[0].explanation,sample);
+  assert.equal(view().examHistory[0].answers,attempt.answers);
+  assert.equal(q.explanation,'old');
+  assert.equal(view({activeExam:{...attempt,status:'active'}}).activeExam.questions[0],q);
+  assert.equal(view({savedExams:[bank,bank]}).examHistory[0].questions[0],q);
+  for (const edit of [{vignette:'different'},{leadIn:'new task'},{correctAnswer:'D'},{options:{...q.options,B:'changed'}}]) {
+    assert.equal(view({savedExams:[{...bank,questions:[{...changed,...edit}]}]}).examHistory[0].questions[0],q);
+  }
 });

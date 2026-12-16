@@ -8,7 +8,8 @@ export function WrittenLesson({ question, answer, standalone = false }: { questi
   const key = question.correctAnswer;
   const order = letters.filter(k => k===answer || k===key).sort((a,b) => Number(b===answer)-Number(a===answer));
   return <div className="space-y-4 text-[15px] leading-relaxed text-slate-800 break-words">
-    <div><h4 className="font-bold text-slate-950">{answer ? 'Key clue' : 'Start with this clue'}</h4>{lesson.clue}</div>
+    {lesson.title ? <h4 className="text-lg font-bold leading-snug text-slate-950">{lesson.title}</h4> :
+    <div><h4 className="font-bold text-slate-950">{answer ? 'Key clue' : 'Start with this clue'}</h4>{lesson.clue}</div>}
     <p>{lesson.why}</p>
     <div className="space-y-2" aria-label="Why each option fits or falls short">
       {[...order, ...letters.filter(k => k!==answer && k!==key)].map(k =>
@@ -20,26 +21,23 @@ export function WrittenLesson({ question, answer, standalone = false }: { questi
           <p className="mt-1">{lesson.reasons[letters.indexOf(k)]}</p>
         </div>)}
     </div>
-    <div><h4 className="font-bold">What would change the answer?</h4>{lesson.flip}</div>
-    <p className="border-l-4 border-blue-600 pl-3 font-medium text-blue-950">{lesson.takeaway}</p>
+    <div className="border-l-[3px] border-blue-600 pl-3">
+      <h4 className="font-semibold text-slate-950">What would change the answer?</h4>
+      {lesson.flip}
+    </div>
+    <p className="font-semibold text-slate-900">{lesson.takeaway}</p>
     <p className="text-xs text-slate-600">{lesson.sources}</p>
     {lesson.sheet && !parseSheet(lesson.sheet) && <p className="whitespace-pre-wrap">{lesson.sheet}</p>}
   </div>;
 }
 
 export function TopicSheet({text}:{text?:string}) {
-  const [index, setIndex] = useState(0);
   if (!text) return null;
   const sheet = parseSheet(text);
   if (!sheet) return null;
-  const {sections, steps} = sheet;
-  const current = Math.min(index, steps.length - 1);
-  const [title,...body] = steps[current];
-  const bars = current === steps.length-1 && sheet.finalBars ? sheet.finalBars : sheet.bars;
-  // Keep one scale when the example changes. A fixed value should never move.
-  const max = Math.max(0, ...[...sheet.bars || [], ...sheet.finalBars || []].map(b=>b.value));
+  const {sections} = sheet;
   return <details className="mb-4 rounded-xl border border-blue-200 bg-white print:hidden">
-    <summary className="cursor-pointer p-4 font-semibold text-blue-900">Topic cheat sheet &amp; worked example</summary>
+    <summary className="cursor-pointer p-4 font-semibold text-blue-900">Topic cheat sheet</summary>
     <div className="px-4 pb-4 text-[15px] text-slate-800 leading-relaxed">
       <div className="grid gap-4 md:grid-cols-2">
         {sections.map(([label,...lines],i)=><section key={i}>
@@ -47,22 +45,6 @@ export function TopicSheet({text}:{text?:string}) {
           <ul className="ml-5 list-disc marker:text-blue-500 space-y-1 mt-1">{lines.map((line,j)=><li key={j}>{line.replace(/^[•-] /,'')}</li>)}</ul>
         </section>)}
       </div>
-      <section className="mt-5 rounded-xl bg-blue-50 p-4">
-        <div aria-live="polite" aria-atomic="true">
-          <div className="text-sm font-semibold text-blue-800">Worked example · {current+1} of {steps.length}</div>
-          <h4 className="font-bold mt-2">{title}</h4><p>{body.join(' ')}</p>
-          {bars && !!max && current>0 && <div className="my-3 space-y-2">
-            {bars.map(({label,value,unit},i)=><div key={i}>
-              <div className="flex flex-wrap justify-between gap-x-2 text-sm"><span>{label}</span><strong>{value} {unit}</strong></div>
-              <div className="rounded h-2.5 bg-white mt-1"><div className={'rounded h-2.5 motion-safe:transition-all motion-safe:duration-500 '+(i?'bg-slate-600':'bg-blue-600')} style={{width:(100*value/max)+'%'}} /></div>
-            </div>)}
-          </div>}
-        </div>
-        <div className="mt-4 flex justify-between gap-2">
-          <button type="button" className="action-secondary disabled:opacity-40" disabled={!current} onClick={()=>setIndex(current-1)}>Back</button>
-          <button type="button" className="action-primary" onClick={()=>setIndex((current+1)%steps.length)}>{current+1===steps.length?'Start over':'Next step'}</button>
-        </div>
-      </section>
     </div>
   </details>;
 }

@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-16 - Project ownership and case review
+
+After a tab takes control, observers now check availability without waiting in the lock queue. An explicit handoff still waits for a successful save. An owner refresh gets a short session-scoped recovery marker. Tested using three isolated Chromium tabs including a completed exam and a reload. Check all tabs are using this version when investigating old clients.
+
+Signed-in owners can reach both tutor controls in submitted and historical review even when Gemini is off. Requests remain opt-in. A text-only source pack attaches through Find supporting passages. Matching excerpts are readable locally even with AI disabled. Tutor chat can use general knowledge when no course files match. Browser checks used stubbed AI callbacks, no live paid model request. Completed review displays current explanations for exact matches without changing the snapshot. A different stem, options or key keeps the old explanation.
+
 ## 2026-12-15 - Reference tables and worked comparisons
 
 CaseText preserves the line breaks in text cases. The optional grouped table uses a separate paragraph with a caption ending in " at " followed by slash-separated column names, then groups of named numeric rows. Each cell can be marked independently. Written examples can now specify a second pair of bars for the final step on the same scale. The isolated desktop and phone checks included the grid, step change, return and restart. All 115 tests, type check and build passed.
