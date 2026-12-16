@@ -1,6 +1,8 @@
+import type { TutorReply } from './types';
 import { reviewView } from './services/writtenLesson';
 import { attemptReview } from './services/examStatus';
 import { ReviewAccess } from './components/ReviewAccess';
+import ProjectPdfs from './components/ProjectPdfs';
 import { attachReviewSources } from './services/reviewSources';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -92,6 +94,7 @@ function App() {
     const url=new URL(window.location.href);
     if(url.searchParams.has('review')){
       url.searchParams.delete('review');
+      url.searchParams.delete('question');
       window.history.replaceState({},'',url);
     }
     setPage({tab});
@@ -101,6 +104,7 @@ function App() {
     const url=new URL(window.location.href);
     url.searchParams.set('project',activeProject.id);
     url.searchParams.set('review',id);
+    url.searchParams.delete('question');
     if(url.href!==window.location.href)window.history.pushState({},'',url);
     setPage({tab:'exam',reviewId:id});
   }
@@ -373,16 +377,16 @@ function App() {
       setError('');setGenerationNotice(questions.length<snapshot.activeExam.questionCount?`Saved ${questions.length} of ${snapshot.activeExam.questionCount} requested questions after source and answer checks.${generated.checkUnavailable?` The checking service did not complete for ${generated.checkUnavailable} drafts.`:''} Unfilled objectives remain gaps; no retry was made. Choose Start when ready.`:`Saved ${questions.length} questions after source and answer checks. Choose Start when ready.`);setActiveTab('overview');
     } catch(e){const failure=e as Error & {code?:string};setError(failure.message);if(failure.code==='quota'){setAIAvailability({available:false,reason:failure.message});try{sessionStorage.setItem(`medexam-ai-quota-${currentUserId}`,failure.message);}catch{}}} finally{setLoading(false);}
   };
-  const handleDeepDive = async (question: ExamQuestion): Promise<string> => {
-      if (!activeProject) return "Error: No active project.";
+  const handleDeepDive = async (question: ExamQuestion): Promise<TutorReply> => {
+      if (!activeProject) throw new Error("No active project.");
 
       logEvent('feature_used', { feature: 'deep_dive_source_verify' });
 
-      if(!aiAllowed()) return 'AI access is unavailable; your source files remain in this project.';
+      if(!aiAllowed()) throw new Error('AI is unavailable. Your original study files are still here.');
       const allFiles = questionSources(activeProject,question);
 
       if (allFiles.length === 0) {
-          return "Error: Attach matching files through Materials to search their text.";
+          throw new Error("Attach matching files through Materials to search their text.");
       }
 
       return await getQuestionSourceAnalysis(question, allFiles);
@@ -394,12 +398,12 @@ function App() {
     question: ExamQuestion,
     history: ChatMessage[],
     userMessage: string,
-  ): Promise<string> => {
-      if (!activeProject) return "Error: No active project.";
+  ): Promise<TutorReply> => {
+      if (!activeProject) throw new Error("No active project.");
 
       logEvent('feature_used', { feature: 'question_chat' });
 
-      if(!aiAllowed()) return 'AI access is unavailable; use the source documents or external AI packet.';
+      if(!aiAllowed()) throw new Error('AI is unavailable. You can still read the original pages.');
       const allFiles = questionSources(activeProject,question);
 
       return await sendChatMessage(question, allFiles, history, userMessage);
@@ -752,6 +756,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-grow print:max-w-none print:p-0">
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
+        <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
+          reviewing={activeTab==='analytics' || (activeTab==='exam' && activeExam.status==='completed')}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
           files:q=>questionSources(activeProject,q),materials:()=>setActiveTab('materials'),
@@ -870,6 +876,14 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             {activeExam.questions.length > 0 && !loading && (
             <div className="space-y-6 animate-slideUp print:space-y-8">
                 <GuidedReview key={activeExam.attemptId || activeExam.examId} questions={activeExam.questions}
+                    initialQuestion={reviewId ? Number(new URLSearchParams(window.location.search).get('question')) : 0}
+                    onQuestion={reviewId ? n=>{
+                      const url=new URL(window.location.href);
+                      if(url.searchParams.get('review')!==reviewId)return;
+                      if(n>1)url.searchParams.set('question',String(n));
+                      else url.searchParams.delete('question');
+                      window.history.replaceState(window.history.state,'',url);
+                    }:undefined}
                     answers={activeExam.userAnswers} flagged={activeExam.flaggedQuestions || []} submitted={activeExam.status === 'completed'}>
                   {(q, index) => (
                     <QuestionCard
@@ -923,6 +937,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         )}
         </FlagNoteScope>
         </ReviewAccess.Provider>
+        </ProjectPdfs>
         </QuestionReportScope>
       </main>
       

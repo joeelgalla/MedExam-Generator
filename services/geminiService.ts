@@ -1,3 +1,4 @@
+import type { TutorReply } from '../types';
 
 import { UploadedFile, ExamQuestion, DifficultyLevel, BlueprintSection, ExamAttempt, PracticeMode, ChatMessage } from '../types';
 import type { Project } from '../types';
@@ -6,7 +7,7 @@ import { validateGeneratedQuestions } from './projectWorkflow';
 import { verifyGenerationEvidence, verifyGeneratedSet } from './generationEvidence';
 import {generationObjectivePlan,plannedRechecks,studyItemKey} from './objectiveCoverage';
 import { supabase } from '../lib/supabase';
-import { readAIResponse } from './aiResponse';
+import { readAIResponse, tutorReply } from './aiResponse';
 async function aiHeaders() {
   const {data:{session}}=await supabase.auth.getSession();
   if(!session) throw new Error('Sign in to use built-in AI, or download the AI packet and import the result.');
@@ -55,7 +56,7 @@ export const transcribeMedia = async (base64Data: string, mimeType: string): Pro
 export const getQuestionSourceAnalysis = async (
   question: ExamQuestion,
   files: UploadedFile[]
-): Promise<string> => {
+): Promise<TutorReply> => {
   try {
     const response = await fetch('/api/analyze', {
       method: 'POST',
@@ -67,9 +68,8 @@ export const getQuestionSourceAnalysis = async (
     if (!response.ok) {
       throw new Error(data.error || 'Source analysis did not complete. Try again.');
     }
-    return data.text;
+    return tutorReply(data, files);
   } catch (error) {
-    console.error('Deep Dive Error:', error);
     throw error instanceof Error ? error : new Error('Unable to reach source analysis. Check your connection and try again.');
   }
 };
@@ -83,7 +83,7 @@ export const sendChatMessage = async (
   files: UploadedFile[],
   history: ChatMessage[],
   userMessage: string,
-): Promise<string> => {
+): Promise<TutorReply> => {
   try {
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -93,12 +93,11 @@ export const sendChatMessage = async (
 
     const data = await readAIResponse(response);
     if (!response.ok) {
-      return `Error: ${data.error || 'Unable to send message.'}`;
+      throw new Error(data.error || 'Unable to send message.');
     }
-    return data.text;
+    return tutorReply(data, files);
   } catch (error) {
-    console.error('Chat Error:', error);
-    return 'Error: Unable to reach the chat service.';
+    throw error instanceof Error ? error : new Error('Unable to reach the chat service.');
   }
 };
 

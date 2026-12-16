@@ -132,4 +132,14 @@ test('geminiClient supports Vertex AI credentials and model defaults while prese
     GOOGLE_GENAI_USE_VERTEXAI: 'true',
   }) as any;
   assert.equal(apiKeyClient.vertexai, false);
+
+  const malformedSecret = '{broken-secret-vertex-json';
+  assert.equal(hasGeminiConfig({ GOOGLE_VERTEX_CREDENTIALS_JSON: malformedSecret, GEMINI_API_KEY: 'synthetic-key' }), false);
+  assert.throws(
+    () => createGeminiClient({ GOOGLE_VERTEX_CREDENTIALS_JSON: malformedSecret, GEMINI_API_KEY: 'synthetic-key' }),
+    (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return /invalid Vertex AI credentials JSON/i.test(msg) && !msg.includes('broken-secret-vertex-json');
+    },
+  );
 });

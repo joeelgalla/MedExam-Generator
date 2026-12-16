@@ -168,6 +168,15 @@ export interface GenerationConfig {
 }
 
 // Per-question tutor chat. Ephemeral (in-memory only, not persisted) — see AGENTS.md.
+export interface TutorReply {
+  text: string;
+  model?: string;
+  modelVersion?: string;
+  analysis?: string;
+  finding?: 'supported'|'partial'|'conflicting'|'not_found';
+  evidence?: {fileId:string;fileName:string;quote:string}[];
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;

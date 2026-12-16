@@ -1,3 +1,4 @@
+import type { TutorReply } from '../types';
 
 import React, { useState, useRef } from 'react';
 import { ExamQuestion, ChatMessage } from '../types';
@@ -20,8 +21,8 @@ interface QuestionCardProps {
   isFlagged: boolean;
   onSelectOption: (option: string) => void;
   onToggleFlag: () => void;
-  onDeepDive: (question: ExamQuestion) => Promise<string>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<string>;
+  onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
+  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
   isSubmitted: boolean;
   privatePractice?: boolean;
   hideMetadata?: boolean;

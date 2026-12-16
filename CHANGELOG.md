@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 - Open original pages in review
+
+Added an owner-only PDF reader to submitted questions and Progress, keyboard and button passage navigation, a highlight switch, zoom and continuous scrolling. A question picker supports direct review links. Matching course text follows citation order. Fetched quotes can open their original pages with exact matches highlighted.
+
+Tutor answers now render headings, lists, emphasis and tables. Each reply shows its model when available. Matched text stays separate from AI interpretation. Added stricter quote boundaries and contextual text, preserved numerical ranges, rejected incomplete answers and added retry with clean chat history.
+
 ## 2026-12-16 - Reopen completed exams
 
 Added review on completed cards, dated history rows, a retake selector and a full-exam link from Progress. Saved links reopen the selected submission with its score, answers, flags, notes, explanations, reports, print and export. Future submissions preserve the exam ID and difficulty. Legacy submissions still use item matching. A one-sided source or AI settings change now survives a newer answer save from the same baseline. All 127 tests, type checking, the production build and isolated browser checks passed.

@@ -1,3 +1,4 @@
+import type { TutorReply } from '../types';
 
 import React, { useMemo, useRef, useState } from 'react';
 import { ExamAttempt, ExamQuestion, ChatMessage, ObjectiveRegistry } from '../types';
@@ -38,8 +39,8 @@ interface AnalyticsDashboardProps {
   // Deep Dive + AI Tutor chat handlers — required so the Review Questions tab
   // can offer source verification and follow-up chat on past questions. Same
   // handlers used by the post-submit QuestionCard view.
-  onDeepDive: (question: ExamQuestion) => Promise<string>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<string>;
+  onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
+  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
 }
 
 interface PerformanceMetric {
@@ -118,8 +119,8 @@ interface ReviewRowExpandedProps {
   item: ReviewItem;
   userAnswerText: string;
   correctText: string;
-  onDeepDive: (question: ExamQuestion) => Promise<string>;
-  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<string>;
+  onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
+  onChatSend: (question: ExamQuestion, history: ChatMessage[], userMessage: string) => Promise<TutorReply>;
 }
 
 const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerText, correctText, onDeepDive, onChatSend, onlineTutor, onReview }) => {

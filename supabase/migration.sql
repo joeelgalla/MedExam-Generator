@@ -95,3 +95,29 @@ CREATE POLICY "Users can delete own flag notes" ON flag_notes
 
 REVOKE ALL ON flag_notes FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON flag_notes TO authenticated;
+
+-- Complete PDFs are separate from synced study text, AI requests, exports and shares.
+-- Provisioned by the project owner outside the client. Clients have read access only.
+CREATE TABLE public.review_pdf_libraries (
+  project_id uuid PRIMARY KEY REFERENCES public.projects(id) ON DELETE CASCADE,
+  manifest jsonb NOT NULL CHECK (jsonb_typeof(manifest) = 'object')
+);
+CREATE TABLE public.review_pdf_parts (
+  project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  part integer NOT NULL CHECK (part >= 0),
+  payload text NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 900000),
+  PRIMARY KEY (project_id, sha256, part)
+);
+ALTER TABLE public.review_pdf_libraries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.review_pdf_parts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.review_pdf_libraries, public.review_pdf_parts FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.review_pdf_libraries, public.review_pdf_parts TO authenticated;
+CREATE POLICY "Read PDF directory for your own project" ON public.review_pdf_libraries
+  FOR SELECT TO authenticated USING (
+    project_id IN (SELECT id FROM public.projects WHERE user_id = (SELECT auth.uid()))
+  );
+CREATE POLICY "Read PDF data for your own project" ON public.review_pdf_parts
+  FOR SELECT TO authenticated USING (
+    project_id IN (SELECT id FROM public.projects WHERE user_id = (SELECT auth.uid()))
+  );

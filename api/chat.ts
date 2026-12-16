@@ -1,12 +1,24 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { ThinkingLevel } from '@google/genai';
 import { aiDisabled } from '../lib/server/aiPolicy.js';
 import { requireAIUser } from '../lib/server/aiAuth.js';
-import { billingError } from '../lib/server/billingError.js';
-import { createGeminiClient, flashModel, hasGeminiConfig } from '../lib/server/geminiClient.js';
+import {
+  createGeminiClient,
+  flashModel,
+  geminiRoute,
+  hasGeminiConfig,
+  responseModelMeta,
+  safeErrorSummary,
+} from '../lib/server/geminiClient.js';
+import {
+  checkCompletionStatus,
+  prepareChatContents,
+  tutorChatError,
+} from '../lib/server/tutorChat.js';
 
 // Per-question tutor chat. Stateless: client sends full history each turn.
 // The stable prefix (source files + question context) lives in systemInstruction
-// so Gemini's implicit prompt caching gives ~75% off input tokens on follow-up turns.
+// so Gemini's implicit prompt caching applies on follow-up turns.
 
 const SYSTEM_INSTRUCTION_PREFIX = `You are a medical tutor helping a medical student understand a specific practice exam question they have already answered.
 
@@ -23,7 +35,7 @@ RULES:
 - If asked "why is option X wrong," critically compare all options against the source material. Do not rationalize an incorrect or ambiguous key. If the source disagrees, explicitly state the discrepancy.
 - Missing evidence in extracted text is not proof of absence from the original PDF: image tables and diagrams can be omitted. Separate direct evidence, clinical inference, and uncertainty. Never invent a quotation, filename or page.
 - If a question is outside the scope of this question or the provided source material, say so plainly. Do not fabricate.
-- Use short paragraphs and light markdown (\`**bold**\`, bullet lists starting with \`- \`) for readability.
+- Keep answers concise and scannable. Use natural Markdown (**bold** key terms, bullet lists, and short \`##\` sections or compact tables only when they genuinely clarify a comparison).
 - Keep responses under ~600 words unless the student explicitly asks for more.`;
 
 function buildSystemInstruction(
@@ -71,14 +83,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  if (!(await requireAIUser(req,res))) return;
+  if (!(await requireAIUser(req, res))) return;
 
   if (!hasGeminiConfig(process.env)) {
-    return res.status(500).json({ error: 'Server configuration error: API key not configured.' });
+    return res.status(500).json({ error: 'Server configuration error: Gemini credentials are missing or invalid.' });
   }
 
   try {
-    if (JSON.stringify(req.body).length > 2000000) return res.status(413).json({error:'Selected material is too large. Choose fewer source files; no text was cut.'});
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'Missing question, files, or userMessage in request body.' });
+    }
+    if (JSON.stringify(req.body).length > 2000000) {
+      return res.status(413).json({ error: 'Selected material is too large. Choose fewer source files; no text was cut.' });
+    }
     const { question, files, history, userMessage } = req.body as {
       question: any;
       files: Array<{ name: string; content?: string }>;
@@ -86,49 +103,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       userMessage: string;
     };
 
-    if (!question || !Array.isArray(files) || typeof userMessage !== 'string' || !userMessage.trim()) {
+    if (
+      !question
+      || typeof question !== 'object'
+      || !Array.isArray(files)
+      || files.length > 100
+      || files.some((f) => !f || typeof f.name !== 'string' || (f.content !== undefined && typeof f.content !== 'string'))
+      || typeof userMessage !== 'string'
+      || !userMessage.trim()
+    ) {
       return res.status(400).json({ error: 'Missing question, files, or userMessage in request body.' });
     }
 
     const ai = createGeminiClient(process.env);
+    const model = flashModel(process.env);
+    const route = geminiRoute(process.env);
+    const contents = prepareChatContents(history, userMessage);
     const systemInstruction = buildSystemInstruction(question, files);
 
-    // Gemini contents: alternating user/model turns. Frontend uses 'assistant'; SDK expects 'model'.
-    const safeHistory = Array.isArray(history) ? history : [];
-    const contents = [
-      ...safeHistory.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.text }],
-      })),
-      { role: 'user', parts: [{ text: userMessage }] },
-    ];
-
     const response = await ai.models.generateContent({
-      model: flashModel(process.env),
+      model,
       contents,
       config: {
         systemInstruction,
-        temperature: 0.3,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        httpOptions: { timeout: 55000 },
       },
     });
 
-    return res.status(200).json({ text: response.text || 'No reply generated.' });
-  } catch (error: any) {
-    console.error('Chat API Error:', error);
-    const billing = billingError(error);
-    if (billing) return res.status(billing.status).json(billing);
-    const msg = error?.message || String(error);
+    const finishReason = response.candidates?.[0]?.finishReason ?? null;
+    console.info('Tutor chat usage', JSON.stringify({
+      model,
+      ...(response.modelVersion ? { modelVersion: response.modelVersion } : {}),
+      route,
+      finishReason,
+      promptTokens: response.usageMetadata?.promptTokenCount,
+      cachedTokens: response.usageMetadata?.cachedContentTokenCount,
+      outputTokens: response.usageMetadata?.candidatesTokenCount,
+      thinkingTokens: response.usageMetadata?.thoughtsTokenCount,
+      totalTokens: response.usageMetadata?.totalTokenCount,
+    }));
 
-    if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) {
-      return res.status(403).json({ error: 'API access denied. The server API key may be invalid.' });
-    }
-    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-      return res.status(429).json({ error: 'Rate limit exceeded. Please wait a moment and try again.' });
-    }
-    if (msg.includes('503') || msg.includes('UNAVAILABLE')) {
-      return res.status(503).json({ error: 'The AI model is temporarily overloaded. Please try again shortly.' });
+    const incomplete = checkCompletionStatus(response, 'chat');
+    if (incomplete) {
+      return res.status(incomplete.status).json({ error: incomplete.error, code: incomplete.code });
     }
 
-    return res.status(500).json({ error: 'Unable to generate a reply. The context may be too large or the service is busy.' });
+    return res.status(200).json({
+      text: response.text!.trim(),
+      ...responseModelMeta(model, response),
+    });
+  } catch (error: unknown) {
+    console.error('Chat API Error', JSON.stringify(safeErrorSummary(error)));
+    const failure = tutorChatError(error);
+    return res.status(failure.status).json(failure);
   }
 }

@@ -29,6 +29,9 @@ dist-ssr
 *.practice-backup.json
 private-data/
 *.pdf
+*.medexam-pdfs
+*.part
+AUTH-RECOVERY-*
 *.apkg
 .vercel/
 .generated/

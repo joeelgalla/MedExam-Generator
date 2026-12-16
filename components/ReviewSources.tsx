@@ -1,4 +1,5 @@
 import React from 'react';
+import { OpenPdf } from './PdfAccess';
 import type { ExamQuestion } from '../types';
 
 type Source = NonNullable<ExamQuestion['metadata']['sources']>[number];
@@ -37,6 +38,7 @@ export default function ReviewSources({ question, showSourceDocument = false }: 
                 {passages.map((s, i) => (
                   <blockquote key={i} className="mt-1 whitespace-pre-line border-l-2 border-blue-200 pl-3 text-sm text-slate-700">
                     {s.quote}{s.page ? <span className="ml-1 text-xs text-slate-400">(p. {s.page})</span> : null}
+                    {' '}<OpenPdf question={question} citation={sources.indexOf(s)}/>
                     {(s.kind === 'supplement' || s.title.startsWith('Primary reference note -')) && <span className="block text-xs font-medium text-amber-900">Reference note, not a handbook passage.</span>}
                   </blockquote>
                 ))}
@@ -52,6 +54,7 @@ export default function ReviewSources({ question, showSourceDocument = false }: 
                 <li key={i} className="break-words">
                   {s.kind === 'supplement' && <span className="font-medium text-amber-900">Supplemental · </span>}
                   {s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.title}</a> : s.title}{s.page ? ` · p. ${s.page}` : ''}
+                  {' '}<OpenPdf question={question} citation={sources.indexOf(s)}/>
                 </li>
               ))}
               {extraDocument && <li className="break-words">{extraDocument}</li>}

@@ -1,0 +1,90 @@
+.pdf-reader {
+  width: min(1110px,96vw); height: min(96dvh,1320px); max-width: 100%; max-height: 100dvh;
+  color:#17253b; background:white; margin:auto; border:0; border-radius:16px;
+  padding:0; overflow:hidden; box-shadow:0 24px 95px #0a15294d; font-size:14px;
+}
+.pdf-reader::backdrop { background:#0c182cc7; }
+.reader-window { height:100%; display:flex; flex-direction:column; position:relative; }
+.pdf-reader button, .reader-top,.reader-tools,.reader-title,.reader-zoom,.reader-page-nav,.reader-page-nav label,.reader-find,.reader-footer {
+  display:flex; align-items:center; gap:8px;
+}
+.reader-top,.reader-tools,.reader-footer { flex:none; padding:8px 18px; }
+.reader-top { justify-content:space-between; border-bottom:1px solid #e0e6ef; min-height:58px; }
+.reader-title { flex:1; min-width:0; margin-right:12px; }
+.reader-title select { max-width:100%; text-overflow:ellipsis; font-weight:650; font-size:16px; padding:6px 0; border:0; background:white; }
+.pdf-reader button { flex:none; justify-content:center; cursor:pointer; min-height:36px; min-width:36px; border-radius:8px; font-weight:550; }
+.pdf-reader button:disabled { cursor:default; opacity:.38; }
+.pdf-reader button:hover:not(:disabled) { background-color:#e4edfa; }
+.pdf-reader button:focus-visible,.pdf-reader input:focus-visible,.pdf-reader select:focus-visible {outline:2px solid #2563eb; outline-offset:1px}
+.pdf-reader button svg { width:18px; height:18px; }
+.reader-close {margin-left:14px;}
+.reader-zoom,.reader-find {gap:1px; font-size:13px; font-variant-numeric:tabular-nums; }
+.reader-zoom {color:#32435b;background:#f4f6fa; border-radius:10px;}
+.reader-zoom button:nth-child(2) { min-width:48px; }
+.reader-tools { justify-content:space-between; font-size:13px; box-shadow:0 1px 4px #2538531c; position:relative; z-index:1; flex-wrap:wrap; }
+.reader-page-nav { color:#445571; font-variant-numeric:tabular-nums; gap:6px; }
+.reader-page-nav input {background:white; border:1px solid #cbd5e1; border-radius:6px; width:4em; padding:.35em; text-align:center; font-weight:600; color:#192942;}
+.reader-printed { border-left:1px solid #d2dbe9; margin-left:5px; padding-left:12px; font-weight:600; }
+.reader-find { margin-left:auto; }
+.reader-count { color:#40506a; margin:0 8px; padding:0 9px 0 12px; min-width:60px; border-left:1px solid #d2dbe9; text-align:center; }
+.reader-find button[role=switch] {padding:0 10px; color:#4b5b70; }
+.reader-find button[aria-checked=true] {color:#174792; background:#edf4ff;}
+.reader-find button[aria-checked=true] svg {stroke:#996209; fill:#ffe37f;}
+.reader-find i {display:inline-block;width:28px;height:16px;background:#758397;border-radius:12px;position:relative;}
+.reader-find i::before {content:"";position:absolute;left:2px;top:2px;border-radius:50%;width:12px;height:12px;background:white;}
+.reader-find [aria-checked=true] i {background:#2563eb;}
+.reader-find [aria-checked=true] i::before {left:14px;}
+.reader-scroll { flex:1; min-height:0; overflow:auto; background:#e4e9ef; overscroll-behavior:contain; overflow-anchor:none; outline:0; }
+.reader-page {position:absolute;left:50%;transform:translateX(-50%);overflow:hidden;background:white;box-shadow:0 1px 7px #19294229; }
+.reader-page canvas { width:100%;height:100%; display:block; }
+.reader-hit { position:absolute; border-radius:2px; background:#fff175ac; outline:1px solid #e4c12670; mix-blend-mode:multiply; pointer-events:none; }
+.reader-hit.is-current { background:#ffbb52bd; outline:1px solid #ea8c00cc; }
+.reader-footer {font-size:13px; flex-wrap:wrap; color:#40516c; gap:6px; padding-block:6px;}
+.reader-footer button {min-height:32px; padding:0 8px; color:#2050a2;}
+.reader-footer button[aria-current] {background:#e0edff; color:#153b88;}
+.reader-help { margin-left:auto; font-size:12px; }
+.reader-message {position:absolute; top:50%;left:50%;transform:translate(-50%,-50%); background:white; padding:16px; border-radius:10px; color:#415574; z-index:1;}
+.reader-message button { margin-top:8px; color:#1d4ed8; }
+/* PDF.js uses the viewport and these scale properties to position selectable glyphs. */
+.reader-text {
+  color-scheme:only light; position:absolute; inset:0; overflow:clip; text-align:initial; line-height:1;
+  letter-spacing:normal; word-spacing:normal; text-size-adjust:none; -webkit-text-size-adjust:none;
+  transform-origin:0 0; --scale-round-x:1px; --scale-round-y:1px; --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv:calc(1 / var(--min-font-size));
+}
+.reader-text :is(span,br) {
+  color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0;
+  -webkit-user-select:text;user-select:text;
+}
+.reader-text > :not(.markedContent),.reader-text .markedContent span:not(.markedContent) {
+  --font-height:0;--scale-x:1;--rotate:0deg;
+  font-size:calc(var(--text-scale-factor) * var(--font-height));
+  transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.reader-text .markedContent {display:contents;}
+.reader-text ::selection { background:#458cec55; }
+@media(max-width:680px){
+  .pdf-reader {width:100vw;height:100dvh;border-radius:0;}
+  .reader-top,.reader-tools,.reader-footer {padding:6px 9px;gap:4px;}
+  .reader-top {min-height:52px;}
+  .reader-title {margin-right:2px;}
+  .reader-title select {font-size:14px;}
+  .reader-close {margin-left:3px;}
+  .reader-zoom button:nth-child(2) {min-width:39px;}
+  .reader-page-nav input {font-size:16px;width:3.3em;}
+  .reader-page-nav, .reader-tools { font-size:12px; }
+  .reader-help {display:none;}
+  .reader-footer {padding-bottom:max(6px,env(safe-area-inset-bottom));}
+  .reader-find button[role=switch] {gap:5px;padding:0 6px;}
+  .reader-find button[role=switch] svg { display:none; }
+  .reader-count {margin:0 2px; padding:0 4px; min-width:42px; border:0;}
+}
+@media(max-width:465px){
+  .reader-page-nav{gap:3px;}
+  .reader-printed { display:none; }
+  .reader-find button[role=switch] {font-size:12px;}
+}
+@media(max-width:350px){
+  .reader-find button[role=switch] span { display:none; }
+  .reader-find button[role=switch] svg {display:block;}
+}
