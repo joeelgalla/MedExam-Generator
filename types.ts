@@ -68,13 +68,14 @@ export interface ExamQuestion {
   id: number;
   vignette: string;
   leadIn: string;
-  options: {
-    A: string;
-    B: string;
-    C: string;
-    D: string;
-  };
-  correctAnswer: 'A' | 'B' | 'C' | 'D';
+  options: Record<string,string>;
+  correctAnswer: string;
+  // Additional formats for imported source questions only. The generator stays A–D.
+  responseType?: 'multiple' | 'text';
+  alternatives?: string[];
+  requiredEntries?: number;
+  figureSha256?: string;
+  personalSource?: true;
   explanation: string;
   metadata: QuestionMetadata;
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Personal source exams
+
+Added project-owned zoomable figures, multiple selection and short answers. Reused the same marking logic for attempts, review, coverage, restored backups and practice history. Personal source exams appear first and stay out of project shares. Updated tutor and source requests to understand the new answer formats. Added scoring, backup and sharing tests.
+
 ## 2026-12-16 - Tutor refresh recovery
 
 Saved questions before sending, retained drafts and completed conversations across same-tab refreshes, and restored the visible tutor on reload. Added reconnection to an in-flight reply where supported, a wait timer, an editable follow-up field, stop, explicit retry and clear controls. Added a plain-text fallback if reply formatting fails. Sign-out clears the tab's tutor history.

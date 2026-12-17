@@ -1,3 +1,5 @@
+import {optionKeys,correct,checked,answerLabel,keyLabel} from '../services/responses';
+import {QuestionFigure} from './QuestionFigure';
 import type { TutorSender } from '../services/tutorSession';
 import type { TutorReply } from '../types';
 
@@ -133,11 +135,12 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
       {item.question.vignette && (
         <div className="text-sm text-slate-700"><CaseText text={item.question.vignette}/></div>
       )}
+      {item.question.figureSha256 && <QuestionFigure hash={item.question.figureSha256}/>}
       <p className="text-sm font-medium text-slate-900">{item.question.leadIn}</p>
       <ul className="space-y-1 text-sm">
-        {(['A', 'B', 'C', 'D'] as const).map(opt => {
-          const isCorrectOpt = opt === item.question.correctAnswer;
-          const isUserOpt = item.userAnswer === opt;
+        {optionKeys(item.question).map(opt => {
+          const isCorrectOpt = checked(item.question,item.question.correctAnswer,opt);
+          const isUserOpt = checked(item.question,item.userAnswer,opt);
           const cls = isCorrectOpt
             ? 'bg-green-50 border-green-300 text-green-900'
             : isUserOpt
@@ -156,10 +159,10 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
       {!item.userAnswer && (
         <p className="text-xs text-slate-500 italic">You did not answer this question.</p>
       )}
-      {!item.isCorrect && item.userAnswer && (
+      {(item.question.responseType || (!item.isCorrect && item.userAnswer)) && (
         <p className="text-xs text-slate-500">
-          You picked <strong className="text-red-700">{item.userAnswer}. {userAnswerText}</strong>.
-          Correct answer: <strong className="text-green-700">{item.question.correctAnswer}. {correctText}</strong>.
+          Your answer · <strong>{userAnswerText}</strong>.
+          Correct answer: <strong className="text-green-700">{correctText}</strong>.
         </p>
       )}
       {item.question.explanation && (
@@ -208,7 +211,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
           cognitiveLevel: q.metadata.cognitiveLevel,
           los: (q.metadata.objectiveIds?.length ? q.metadata.objectiveIds : q.metadata.losTested || []).slice(0,1).map(s => s.trim()).filter(Boolean),
           sourceDocument: q.metadata.sourceDocument?.trim() || undefined,
-          isCorrect: attempt.answers[q.id] === q.correctAnswer,
+          isCorrect: correct(q,attempt.answers[q.id]),
           isFlagged: flagSet.has(q.id),
         });
       });
@@ -230,7 +233,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
           attemptDate: attempt.date,
           question: q,
           userAnswer,
-          isCorrect: userAnswer === q.correctAnswer,
+          isCorrect: correct(q,userAnswer),
           isFlagged: flagSet.has(q.id),
         });
       });
@@ -826,10 +829,8 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ history, regist
                   {filteredReviewItems.map((item) => {
                     const key = `${item.attemptId}:${item.question.id}`;
                     const isExpanded = expandedReview.has(key);
-                    const correctText = item.question.options[item.question.correctAnswer];
-                    const userAnswerText = item.userAnswer
-                      ? (item.question.options as Record<string, string>)[item.userAnswer]
-                      : '(no answer)';
+                    const correctText = item.question.responseType==='text' ? keyLabel(item.question) : answerLabel(item.question,item.question.correctAnswer);
+                    const userAnswerText = answerLabel(item.question,item.userAnswer);
                     return (
                       <li key={key}>
                         <button

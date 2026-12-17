@@ -65,8 +65,8 @@ export function attemptReview(project:ExamSource, attemptId:string) {
   return {exam,attempt,attempts};
 }
 
-type Snapshot={vignette?:string;leadIn?:string;options?:Record<string,string>;correctAnswer?:string;metadata?:{itemId?:string}};
-const questionSignature=(q:Snapshot)=>JSON.stringify([q.vignette||'',q.leadIn||'',['A','B','C','D'].map(k=>q.options?.[k]||''),q.correctAnswer||'']);
+type Snapshot={responseType?:string;figureSha256?:string;alternatives?:string[];vignette?:string;leadIn?:string;options?:Record<string,string>;correctAnswer?:string;metadata?:{itemId?:string}};
+const questionSignature=(q:Snapshot)=>JSON.stringify([q.vignette||'',q.leadIn||'',q.responseType,q.figureSha256,q.alternatives,Object.keys(q.options||{}).sort().map(k=>[k,q.options?.[k]]),q.correctAnswer||'']);
 
 // How many of a set's questions are new, or have a different stem, lead-in,
 // options or key from the copy saved with the attempt. Explanation-only edits

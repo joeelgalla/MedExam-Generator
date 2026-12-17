@@ -1,3 +1,4 @@
+import {correct,optionKeys,keyLabel} from './services/responses';
 import type { TutorReply } from './types';
 import {clearTutorSessions,takeVisibleTutor} from './services/tutorSession';
 import type {TutorRequest} from './services/tutorRequest';
@@ -439,6 +440,7 @@ function App() {
         ...activeProject.activeExam.userAnswers,
         [questionId]: option
     };
+    if(!option.trim())delete updatedAnswers[questionId];
     updateActiveProject({
         ...activeProject,
         activeExam: { ...activeProject.activeExam, userAnswers: updatedAnswers }
@@ -492,13 +494,10 @@ function App() {
     const content = questions.map((q, i) => `
 Q${i+1}. ${q.vignette}
 ${q.leadIn}
-A. ${q.options.A}
-B. ${q.options.B}
-C. ${q.options.C}
-D. ${q.options.D}
+${optionKeys(q).map(k=>k+'. '+q.options[k]).join('\n')}
 
 User Answer: ${userAnswers[q.id] || "Skipped"}
-Correct: ${q.correctAnswer}
+Correct: ${keyLabel(q)}
 Explanation: ${q.explanation}
 Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
 `).join('\n---\n');
@@ -713,7 +712,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   const {examHistory}=view;
   const review=reviewId ? attemptReview({...view,savedExams:activeProject.savedExams},reviewId) : null;
   const activeExam=review?.exam || view.activeExam;
-  const score=review?.attempt.score ?? (activeExam.status==='completed' ? activeExam.questions.filter(q=>activeExam.userAnswers[q.id]===q.correctAnswer).length : 0);
+  const score=review?.attempt.score ?? (activeExam.status==='completed' ? activeExam.questions.filter(q=>correct(q,activeExam.userAnswers[q.id])).length : 0);
   // Notes and reports must address the selected submission, not another running attempt.
   const reviewProject=review ? {...activeProject,activeExam} : activeProject;
   // Show the saved exam's current name; attempts keep a copy of the name from when they started.
@@ -934,7 +933,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                     <div className="space-y-6">
                         {activeExam.questions.map((q, i) => (
                             <div key={i} className="mb-4">
-                                <div className="font-bold text-lg mb-1">Question {i+1}: <span className="text-black">{q.correctAnswer}</span></div>
+                                <div className="font-bold text-lg mb-1">Question {i+1}: <span className="text-black">{keyLabel(q)}</span></div>
                                 <p className="text-sm text-gray-700">{q.explanation}</p>
                             </div>
                         ))}

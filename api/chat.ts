@@ -66,12 +66,11 @@ SOURCE FILES:${fileContext || ' None attached.'}
 THE QUESTION:
 Vignette: "${question?.vignette ?? ''}"
 Lead-in: ${question?.leadIn ?? ''}
-Options:
-  A) ${question?.options?.A ?? ''}
-  B) ${question?.options?.B ?? ''}
-  C) ${question?.options?.C ?? ''}
-  D) ${question?.options?.D ?? ''}
-Proposed answer key: ${question?.correctAnswer ?? ''}) ${question?.options?.[question?.correctAnswer] ?? ''}
+Answer format: ${question?.responseType || 'single'}
+Options: ${JSON.stringify(question?.options || {})}
+Proposed answer key: ${question?.correctAnswer ?? ''} ${question?.options?.[question?.correctAnswer] ?? ''}
+${question?.responseType==='text'?'Accepted entries: '+JSON.stringify([question.correctAnswer,...(Array.isArray(question.alternatives)?question.alternatives:[])])+' (required '+(question.requiredEntries||1)+')':''}
+${question?.figureSha256?'The student has a figure that is not provided here. Explain what features to look for, without claiming to see it.':''}
 Authored explanation (not an independent source): ${question?.explanation ?? ''}
 Learning objectives tested: ${losList.join(' | ') || '(none provided)'}
 `;

@@ -1,10 +1,10 @@
+import {correct,validResponse} from './responses.ts';
 import type { ExamAttempt, ExamQuestion, ObjectiveRegistry, Project } from '../types.ts';
 
 export type ObjectiveCoverageRow = {
   id: string; text: string; topicId: string; topic: string; bucketId: string; bucket: string;
   skill: boolean; available: number; answered: number; assessed:number; blank:number; correct: number; missed: number;
 };
-const answered = (value: unknown): value is string => typeof value === 'string' && /^[A-D]$/.test(value);
 export const studyItemKey = (q: ExamQuestion) => {
   if(q.metadata.itemId)return q.metadata.itemId;
   const text=`${q.vignette}\n${q.leadIn}`;let hash=2166136261;
@@ -20,7 +20,7 @@ export function pendingRechecks(history:ExamAttempt[]):ExamQuestion[] {
     const key=studyItemKey(q);
     const link=q.metadata.rechecksItemId;
     const root=link?(roots.get(link)||link):(roots.get(key)||key);roots.set(key,root);
-    if(attempt.answers[q.id]===q.correctAnswer)pending.delete(root);
+    if(correct(q,attempt.answers[q.id]))pending.delete(root);
     else {pending.delete(root);pending.set(root,{...q,metadata:{...q.metadata,itemId:root}});}
   }
   return [...pending.values()].reverse();
@@ -54,8 +54,8 @@ export function objectiveCoverage(registry: ObjectiveRegistry, questions: ExamQu
     for(const id of (q.metadata.objectiveIds || []).slice(0,1)) {
       const row=byId.get(id);if(!row)continue;
       row.assessed++;
-      if(answered(attempt.answers[q.id]))row.answered++;else row.blank++;
-      if(attempt.answers[q.id]===q.correctAnswer)row.correct++;else row.missed++;
+      if(validResponse(q,attempt.answers[q.id]))row.answered++;else row.blank++;
+      if(correct(q,attempt.answers[q.id]))row.correct++;else row.missed++;
     }
   }
   return rows;

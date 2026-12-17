@@ -57,6 +57,12 @@ export function mergeProjectCopies(local:Project,remote:Project,baseline?:Projec
     answers[Number(id)]=answer===original?other:answer;
    } else answers[Number(id)]=answer;
   }
+  // Deselecting the last checkbox or clearing typed text removes the answer.
+  if(base) for(const [key,prior] of Object.entries(base.userAnswers)) {
+    const k=Number(key);
+    if((a.userAnswers[k]===undefined && b.userAnswers[k]===prior) ||
+       (b.userAnswers[k]===undefined && a.userAnswers[k]===prior)) delete answers[k];
+  }
   const flags=new Set([...a.flaggedQuestions,...b.flaggedQuestions]);
   if(base) for(const id of flags) {
    const original=base.flaggedQuestions.includes(id),l=a.flaggedQuestions.includes(id),r=b.flaggedQuestions.includes(id);

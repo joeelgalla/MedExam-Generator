@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-17 - Personal source exams
+
+Run the question_figures migration before using private image questions. The project owner can read a PNG or JPEG by digest while signed in. The import format carries the digest only. A backup restored to another project needs its own figure records. Tutor and source checking receive only the question text. Project sharing and new generation prompts exclude personal source questions.
+
+For multiple responses use sorted option letters and an exact set. For typed questions use a key and optional alternatives. Set requiredEntries for a list of distinct answers. The app reports literal matches and invites students to check equivalent wording.
+
 ## 2026-12-16 - Tutor refresh recovery
 
 Tutor drafts and chat messages stay in session storage scoped to the account, project, submitted attempt and item. Results and Progress share the same session. Clear sessions on sign-out and keep this state out of cloud projects, reports and exports.

@@ -1,3 +1,4 @@
+import {correct} from '../services/responses';
 import React, { useState } from 'react';
 import type { ExamQuestion } from '../types';
 import { letters, parseLesson, parseSheet } from '../services/writtenLesson';
@@ -65,9 +66,9 @@ export function GuidedReview({questions,answers,flagged,submitted,children,initi
     initialQuestion>0 && initialQuestion<=questions.length ? initialQuestion-1 : 0);
   const top = React.useRef<HTMLDivElement>(null);
   const sheet = submitted && parseLesson(questions[0]?.explanation)?.sheet;
-  if (!sheet || !parseSheet(sheet)) return <>{questions.map(children)}</>;
+  if (!(submitted && questions[0]?.personalSource) && (!sheet || !parseSheet(sheet))) return <>{questions.map(children)}</>;
   const all = questions.map((_,i)=>i);
-  const needs = all.filter(i=>answers[questions[i].id]!==questions[i].correctAnswer || flagged.includes(questions[i].id));
+  const needs = all.filter(i=>!correct(questions[i],answers[questions[i].id]) || flagged.includes(questions[i].id));
   const ids = mode==='needs' && needs.length ? needs : all;
   const current = Math.min(page,ids.length-1);
   const move = (i:number) => {

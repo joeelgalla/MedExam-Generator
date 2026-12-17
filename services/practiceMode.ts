@@ -1,3 +1,4 @@
+import {correct,validResponse} from './responses.ts';
 import type { ExamAttempt, ExamQuestion, PracticeMode } from '../types.ts';
 
 // --- Tunables (kept here so the dashboard, generator, and prompt all agree) ---
@@ -78,7 +79,7 @@ export interface PracticeModeContext {
 
 export function totalAnsweredQuestions(history: ExamAttempt[]): number {
   let n = 0;
-  for (const attempt of history) n += attempt.questions.filter(q => ['A','B','C','D'].includes(attempt.answers[q.id])).length;
+  for (const attempt of history) n += attempt.questions.filter(q => validResponse(q,attempt.answers[q.id])).length;
   return n;
 }
 
@@ -126,7 +127,7 @@ export function buildPracticeModeContext(history: ExamAttempt[]): PracticeModeCo
   for (const attempt of ordered) {
     for (const q of attempt.questions) {
       // History contains submitted exams. A blank is a missed task for future practice.
-      const isCorrect = attempt.answers[q.id] === q.correctAnswer;
+      const isCorrect = correct(q,attempt.answers[q.id]);
       const isMaintenance = q.metadata.isMaintenance === true;
       const ev: LoEvent = { globalIdx, isCorrect, isMaintenance, itemId:q.metadata.itemId || `${q.vignette} ${q.leadIn}` };
       for (const raw of (q.metadata.objectiveIds?.length ? q.metadata.objectiveIds : q.metadata.losTested || []).slice(0,1)) {

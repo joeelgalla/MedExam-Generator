@@ -1,3 +1,5 @@
+import {optionKeys, correct, checked, pick, keyLabel} from '../services/responses';
+import {QuestionFigure} from './QuestionFigure';
 import type { TutorSender } from '../services/tutorSession';
 import type { TutorReply } from '../types';
 
@@ -55,16 +57,16 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
 
   const getOptionStyle = (optionKey: string) => {
     if (!isSubmitted) {
-      return selectedOption === optionKey
+      return checked(question,selectedOption,optionKey)
         ? 'bg-blue-50 border-blue-500 ring-1 ring-blue-500 print:border-slate-800 print:ring-0 print:bg-transparent'
         : 'bg-white hover:bg-slate-50 border-slate-200';
     }
     
     // Submitted Mode
-    if (optionKey === question.correctAnswer) {
+    if (checked(question,question.correctAnswer,optionKey)) {
       return 'bg-green-50 border-green-500 ring-1 ring-green-500';
     }
-    if (selectedOption === optionKey && selectedOption !== question.correctAnswer) {
+    if (checked(question,selectedOption,optionKey) && selectedOption !== question.correctAnswer) {
       return 'bg-red-50 border-red-500';
     }
     return 'bg-white opacity-50 border-slate-200';
@@ -199,6 +201,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
           <CaseText text={question.vignette} mark={renderText}/>
         </div>
 
+        {question.figureSha256 && <QuestionFigure hash={question.figureSha256}/>}
         {/* Lead In */}
         <p className="font-medium text-slate-900 mb-6 italic print:text-black">
           {renderText('leadIn', question.leadIn)}
@@ -206,23 +209,35 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
 
         {/* Options */}
         <div className="space-y-3">
-          {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+          {question.responseType==='multiple' && <p className="text-sm font-medium text-slate-600">
+            {isSubmitted ? 'Your selection · '+(selectedOption?[...selectedOption].join(', '):'None')+'   /   Key · '+keyLabel(question) : 'Select all that apply. Select again to clear a choice.'}
+          </p>}
+          {question.responseType==='text' && (isSubmitted ?
+            <div className="space-y-2 text-sm break-words"><p>Your answer · {selectedOption || 'Unanswered'}</p>
+            <p className="text-green-800">Accepted answers · {keyLabel(question)}</p>
+            <p>Check equivalent wording against the explanation. Automatic marking uses a fixed answer list.</p></div> :
+            <label className="block text-sm font-medium">Short answer
+              <input className="block rounded-lg border border-slate-300 mt-2 p-3 text-base w-full" autoComplete="off"
+                disabled={interactionDisabled} value={selectedOption || ''} maxLength={500}
+                onChange={e=>onSelectOption(e.target.value)} placeholder={question.requiredEntries ? 'Enter '+question.requiredEntries+' answers, separated by commas' : 'Type your answer'}/>
+            </label>)}
+          {optionKeys(question).map((opt) => (
             <div key={opt} className="flex items-stretch gap-2">
             <button
-              onClick={event => { if (!isSubmitted && (event.detail === 0 || (!selectionGesture.current && !window.getSelection()?.toString().trim()))) onSelectOption(opt); }}
+              onClick={event => { if (!isSubmitted && (event.detail === 0 || (!selectionGesture.current && !window.getSelection()?.toString().trim()))) onSelectOption(pick(question,selectedOption,opt)); }}
               disabled={isSubmitted || interactionDisabled}
               aria-label={`Answer ${opt}: ${question.options[opt]}`}
-              aria-pressed={selectedOption === opt}
+              aria-pressed={checked(question,selectedOption,opt)}
               className={`flex-1 min-w-0 text-left p-4 rounded-lg border transition-all duration-200 flex items-start gap-3 print:border-gray-300 print:p-2 ${getOptionStyle(opt)}`}
             >
-              <span className={`font-semibold min-w-[1.5rem] print:text-black ${isSubmitted && opt === question.correctAnswer ? 'text-green-700' : 'text-slate-500'}`}>
+              <span className={`font-semibold min-w-[1.5rem] print:text-black ${isSubmitted && checked(question,question.correctAnswer,opt) ? 'text-green-700' : 'text-slate-500'}`}>
                 {opt}
               </span>
               <span className={`text-slate-800 print:text-black ${!isSubmitted && crossedOptions.includes(opt) ? 'line-through opacity-60' : ''}`}>{renderText(`option-${opt}`, question.options[opt])}</span>
-              {isSubmitted && opt === question.correctAnswer && (
+              {isSubmitted && checked(question,question.correctAnswer,opt) && (
                 <CheckCircle2 className="w-5 h-5 text-green-600 ml-auto flex-shrink-0 print:hidden" />
               )}
-              {isSubmitted && selectedOption === opt && opt !== question.correctAnswer && (
+              {isSubmitted && checked(question,selectedOption,opt) && !checked(question,question.correctAnswer,opt) && (
                 <XCircle className="w-5 h-5 text-red-500 ml-auto flex-shrink-0 print:hidden" />
               )}
             </button>
@@ -239,9 +254,9 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
         {isSubmitted && (
             <div className="mt-6 print:hidden">
                 <div 
-                    className={`flex items-center gap-2 mb-2 font-semibold ${selectedOption === question.correctAnswer ? 'text-green-600' : selectedOption ? 'text-red-500' : 'text-amber-600'}`}
+                    className={`flex items-center gap-2 mb-2 font-semibold ${correct(question,selectedOption) ? 'text-green-600' : selectedOption ? 'text-red-500' : 'text-amber-600'}`}
                 >
-                    {selectedOption === question.correctAnswer ? 'Correct' : selectedOption ? 'Incorrect' : 'Unanswered: no answer chosen'}
+                    {correct(question,selectedOption) ? 'Correct' : selectedOption ? 'Incorrect' : 'Unanswered: no answer chosen'}
                 </div>
                 
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 animate-fadeIn">

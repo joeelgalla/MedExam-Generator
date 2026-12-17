@@ -48,11 +48,11 @@ export function buildGenerationPrompt(project: Project, includeSources=true): st
   const topicIds=new Set(project.registry?Object.entries(project.registry.topics).filter(([,t])=>sections.some(s=>s.id===t.bucketId)).map(([id])=>id):[]);
   const registry=project.registry ? {...project.registry,objectives:Object.fromEntries(Object.entries(project.registry.objectives).filter(([,o])=>topicIds.has(o.topicId))),topics:Object.fromEntries(Object.entries(project.registry.topics).filter(([id])=>topicIds.has(id))),buckets:Object.fromEntries(Object.entries(project.registry.buckets).filter(([id])=>sections.some(s=>s.id===id)))} : undefined;
   if(registry && !Object.keys(registry.objectives).length) throw new Error('The selected sections have no mapped objective IDs. Select a registry bucket or correct the project section mapping.');
-  const ctx=buildPracticeModeContext(project.examHistory);
+  const ctx=buildPracticeModeContext(project.examHistory.map(a=>({...a,questions:a.questions.filter(q=>!q.personalSource)})));
   const objectivePlan=generationObjectivePlan(project,sections.map(s=>s.id),count);
   if(project.registry&&!objectivePlan.length)throw new Error('No objectives were found in the selected topics. Check the topic mapping in Materials.');
   if(registry)registry.objectives=Object.fromEntries(Object.entries(registry.objectives).filter(([id])=>objectivePlan.includes(id)));
-  const rechecks=plannedRechecks(project,objectivePlan).map(q=>({primaryObjectiveId:q.metadata.objectiveIds![0],rechecksItemId:studyItemKey(q),task:q.metadata.coverageNote||q.leadIn,rule:q.explanation}));
+  const rechecks=plannedRechecks(project,objectivePlan).filter(q=>!q.personalSource).map(q=>({primaryObjectiveId:q.metadata.objectiveIds![0],rechecksItemId:studyItemKey(q),task:q.metadata.coverageNote||q.leadIn,rule:q.explanation}));
   const sources=generationSources(project);
   const examples=generationExamples(project,objectivePlan);
   const mode=project.activeExam.practiceMode || 'balanced';
@@ -67,7 +67,7 @@ export function buildGenerationPrompt(project: Project, includeSources=true): st
     sources.map(f=>includeSources?`--- FILE: ${f.name} ---\n${f.content}\n--- END FILE ---`:`Source to attach separately: ${f.name}`).join('\n'),
   ].join('\n\n');
   if(context.length>MAX_CONTEXT_CHARS) throw new Error('Selected context is too large. Select fewer sections; no source text has been silently cut.');
-  const avoided=[...(project.savedExams || []).flatMap(e=>e.questions),...project.examHistory.flatMap(a=>a.questions)];
+  const avoided=[...(project.savedExams || []).flatMap(e=>e.questions),...project.examHistory.flatMap(a=>a.questions)].filter(q=>!q.personalSource);
   const unique=new Map(avoided.map(q=>[q.metadata.itemId || `${q.vignette}\n${q.leadIn}`,q]));
   const avoid=[...unique.values()].filter(q=>!registry || !q.metadata.topicId || topicIds.has(q.metadata.topicId)).map(q=>({itemId:q.metadata.itemId,caseSummary:q.vignette.slice(0,220),leadIn:q.leadIn.slice(0,220)}));
   const difficulty=project.activeExam.difficulty;

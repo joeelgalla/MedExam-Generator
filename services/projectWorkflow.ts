@@ -1,3 +1,4 @@
+import {correct, validResponse} from './responses.ts';
 import type { Project, SavedExam, ExamQuestion, ObjectiveRegistry, ActiveExamState, ExamAttempt } from '../types.ts';
 import { canonical } from './projectMerge.ts';
 import { parseExam, parseBackup } from './privatePractice.ts';
@@ -21,6 +22,7 @@ export function validateGeneratedQuestions(value: unknown, registry?: ObjectiveR
   const cases = new Map<string,string>();
   const rows = list(value,'Questions',200).map((v,i) => {
     const q = obj(v,'Question'), m = obj(q.metadata,'Question metadata');
+    if(q.responseType || q.figureSha256 || q.personalSource) throw new Error('Generated questions must use the standard single-answer format.');
     const metadata = {...m};
     // The app owns bank IDs. Normalize model numbering before strict validation;
     // map case labels bijectively so punctuation cannot merge distinct cases.
@@ -62,9 +64,18 @@ export function validateQuestions(value: unknown, registry?: ObjectiveRegistry, 
     const q = obj(v,`Question ${i+1}`), m = obj(q.metadata,`Question ${i+1} metadata`), o = obj(q.options,'Options');
     const id = int(q.id, 'Question ID',1,1000000);
     if (ids.has(id)) throw new Error(`Duplicate question ID ${id}.`); ids.add(id);
-    if (!['A','B','C','D'].includes(q.correctAnswer)) throw new Error(`Question ${i+1} needs an A–D answer key.`);
-    const options = Object.fromEntries(['A','B','C','D'].map(k => [k,str(o[k],`Question ${i+1} option ${k}`,3000)])) as ExamQuestion['options'];
-    if (new Set(Object.values(options).map(x => x.trim().toLowerCase())).size !== 4) throw new Error(`Question ${i+1} has duplicate options.`);
+    const responseType = q.responseType;
+    if(responseType!==undefined && responseType!=='text' && responseType!=='multiple') throw new Error('Invalid question format.');
+    if(q.figureSha256!==undefined && (typeof q.figureSha256!=='string' || !/^[0-9a-f]{64}$/.test(q.figureSha256))) throw new Error('Invalid figure identifier.');
+    const n=Object.keys(o).length;
+    const letters=responseType==='text' ? [] : [...'ABCDEFGHIJKLMNOP'].slice(0,responseType==='multiple'?n:4);
+    if(responseType && (letters.length!==n || (responseType==='multiple' && n<2))) throw new Error('Invalid number of options.');
+    const options: Record<string,string> = Object.fromEntries(letters.map(k => [k,str(o[k],'Question '+(i+1)+' option '+k,3000)]));
+    if (new Set(Object.values(options).map(x => x.trim().toLowerCase())).size !== letters.length) throw new Error('Question '+(i+1)+' has duplicate options.');
+    if(!validResponse({responseType,options,correctAnswer:q.correctAnswer},q.correctAnswer)) throw new Error('Question '+(i+1)+(responseType?' needs a valid answer key.':' needs an A–D answer key.'));
+    const alternatives=responseType==='text' && q.alternatives ? list(q.alternatives,'Alternative answers',50).map(v=>str(v,'Accepted answer',500)) : undefined;
+    const requiredEntries = q.requiredEntries === undefined ? undefined
+      : int(q.requiredEntries,'Required entries',2,responseType==='text' ? new Set([q.correctAnswer,...(alternatives || [])].map(s=>s.trim().toLowerCase())).size : 0);
     if (!['1.1','1.2','1.3'].includes(m.cognitiveLevel)) throw new Error(`Question ${i+1} has an invalid cognitive level.`);
     const objectiveIds = m.objectiveIds === undefined ? undefined : list(m.objectiveIds,'Objective IDs',30).map(x=>ident(x,'Objective ID'));
     const topicId = m.topicId ? ident(m.topicId,'Topic ID') : undefined, bucketId = m.bucketId ? ident(m.bucketId,'Bucket ID') : undefined;
@@ -75,7 +86,7 @@ export function validateQuestions(value: unknown, registry?: ObjectiveRegistry, 
     const itemId = m.itemId ? ident(m.itemId,'Item ID') : undefined;
     if (itemId && items.has(itemId)) throw new Error(`Duplicate item ID ${itemId}.`); if (itemId) items.add(itemId);
     const sources = m.sources === undefined ? undefined : list(m.sources,'Sources',20).map(parseSource);
-    return { id, vignette: typeof q.vignette === 'string' && !q.vignette.trim() ? '' : str(q.vignette,'Vignette'), leadIn:str(q.leadIn,'Lead-in',3000), options, correctAnswer:q.correctAnswer, explanation:str(q.explanation,'Explanation'),
+    return { id, ...(responseType?{responseType}:{}), ...(alternatives?{alternatives}:{}), ...(requiredEntries?{requiredEntries}:{}), ...(q.figureSha256?{figureSha256:q.figureSha256}:{}), ...(q.personalSource===true || q.figureSha256?{personalSource:true as const}:{}), vignette: typeof q.vignette === 'string' && !q.vignette.trim() ? '' : str(q.vignette,'Vignette'), leadIn:str(q.leadIn,'Lead-in',3000), options, correctAnswer:q.correctAnswer, explanation:str(q.explanation,'Explanation'),
       metadata: { losTested:list(m.losTested,'Learning objectives',30).map(x=>str(x,'Objective',5000)), cluster:str(m.cluster,'Cluster',250), cognitiveLevel:m.cognitiveLevel, subtype:str(m.subtype,'Subtype',80) as any, week: m.week === undefined ? 0 : int(m.week,'Week',0,1000), ...(objectiveIds ? {objectiveIds}:{}), ...(topicId ? {topicId}:{}), ...(bucketId ? {bucketId}:{}), ...(itemId ? {itemId}:{}), ...(m.caseId ? {caseId:ident(m.caseId,'Case ID')}:{}), ...(m.sourceDocument ? {sourceDocument:str(m.sourceDocument,'Source document',500)}:{}), ...(sources ? {sources}:{}), ...(m.coverageNote ? {coverageNote:str(m.coverageNote,'Objective task',2000)}:{}), ...(m.rechecksItemId ? {rechecksItemId:ident(m.rechecksItemId,'Recheck item ID')}:{}), ...(m.isMaintenance === true ? {isMaintenance:true}:{}) } };
   });
 }
@@ -116,7 +127,7 @@ export function submitProjectExam(project: Project, now=Date.now()): Project {
   const a=project.activeExam;
   if (a.status==='completed' || !a.questions.length) return project;
   const id=a.attemptId || crypto.randomUUID();
-  const attempt:ExamAttempt={id,examId:a.examId,difficulty:a.difficulty,date:new Date(now).toISOString(),score:a.questions.filter(q=>a.userAnswers[q.id]===q.correctAnswer).length,totalQuestions:a.questions.length,answers:{...a.userAnswers},questions:a.questions,flaggedQuestions:[...a.flaggedQuestions]};
+  const attempt:ExamAttempt={id,examId:a.examId,difficulty:a.difficulty,date:new Date(now).toISOString(),score:a.questions.filter(q=>correct(q,a.userAnswers[q.id])).length,totalQuestions:a.questions.length,answers:{...a.userAnswers},questions:a.questions,flaggedQuestions:[...a.flaggedQuestions]};
   return {...project,examHistory:project.examHistory.some(x=>x.id===id)?project.examHistory:[...project.examHistory,attempt],activeExam:{...a,status:'completed'}};
 }
 export function mergePracticeBackup(project: Project, value: unknown): Project {
@@ -128,7 +139,7 @@ export function mergePracticeBackup(project: Project, value: unknown): Project {
     const answers=Object.fromEntries(Object.entries(a.answers).map(([id,v])=>[numberMap.get(Number(id))!,v]));
     const flags=a.flags.map(id=>numberMap.get(id)!);
     if (a.completedAt) {
-      const imported:ExamAttempt={id:a.id,date:new Date(a.completedAt).toISOString(),score:exam.questions.filter(q=>answers[q.id]===q.correctAnswer).length,totalQuestions:exam.questions.length,questions:exam.questions,answers,flaggedQuestions:flags};
+      const imported:ExamAttempt={id:a.id,date:new Date(a.completedAt).toISOString(),score:exam.questions.filter(q=>correct(q,answers[q.id])).length,totalQuestions:exam.questions.length,questions:exam.questions,answers,flaggedQuestions:flags};
       const prior=next.examHistory.find(x=>x.id===a.id);
       if(prior && canonical(prior)!==canonical(imported)) throw new Error('A restored attempt conflicts with existing history. Your existing work is unchanged.');
       if(!prior) next={...next,examHistory:[...next.examHistory,imported]};
@@ -142,7 +153,7 @@ export function mergePracticeBackup(project: Project, value: unknown): Project {
 export function projectShare(p: Project, includeSources=true, includeExams=true) {
   // Explicit allowlist: no user identity, answers, flags, active timers or history.
   return {format:'medexam-project',version:1,name:p.name,description:p.description,questionWritingInstructions:p.questionWritingInstructions || '',styleExamples:p.styleExamples || [],examReferenceFiles:includeSources?(p.examReferenceFiles||[]):[],sourcePolicy:p.sourcePolicy||'course-first',registry:p.registry,referenceTotalQuestions:p.referenceTotalQuestions,
-    learningObjectivesFiles:p.learningObjectivesFiles.map(f=>({...f})),blueprint:p.blueprint.map(s=>({...s,files:includeSources?s.files:[]})),savedExams:includeExams?(p.savedExams || []).filter(e=>!e.retired):[],storageMode:'local'};
+    learningObjectivesFiles:p.learningObjectivesFiles.map(f=>({...f})),blueprint:p.blueprint.map(s=>({...s,files:includeSources?s.files:[]})),savedExams:includeExams?(p.savedExams || []).filter(e=>!e.retired && !e.questions.some(q=>q.personalSource)):[],storageMode:'local'};
 }
 export function importProject(value: any, userId: string, mode:'local'|'cloud', cloudUploadApproved=false): Project {
   const backup=value?.format==='medexam-project-backup'; const v=obj(backup?value.project:value,'Project');
@@ -156,20 +167,20 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
     // Restore into a new project, never overwrite a cloud record or change ownership.
     project.examHistory=list(v.examHistory || [],'History',500).map(a=>{
       const questions=validateQuestions(a.questions,registry,true),answers=obj(a.answers,'Saved answers');
-      for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k)||!['A','B','C','D'].includes(v as string)) throw new Error('Invalid backup answer.');
+      for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k && validResponse(q,v))) throw new Error('Invalid backup answer.');
       if(!Number.isFinite(Date.parse(a.date))) throw new Error('Invalid attempt date.');
       const flags=list(a.flaggedQuestions || [],'Flags').map(x=>int(x,'Flag',1,1000000));
       if(flags.some(x=>!questions.some(q=>q.id===x))) throw new Error('Invalid saved flag.');
       return {id:ident(a.id,'Attempt ID'),...(a.examId?{examId:ident(a.examId,'Exam ID')}:{}),
         ...(['standard','hard','expert'].includes(a.difficulty)?{difficulty:a.difficulty}:{}),
-        date:a.date,answers,questions,score:questions.filter(q=>answers[q.id]===q.correctAnswer).length,totalQuestions:questions.length,flaggedQuestions:flags};
+        date:a.date,answers,questions,score:questions.filter(q=>correct(q,answers[q.id])).length,totalQuestions:questions.length,flaggedQuestions:flags};
     });
     if(new Set(project.examHistory.map(a=>a.id)).size!==project.examHistory.length) throw new Error('Duplicate attempt IDs in backup.');
     project.examHistory=project.examHistory.filter(a=>!project.voidedAttemptIds!.includes(a.id));
     project.archivedExams=list(v.archivedExams || [],'Unfinished exams',100).map(a=>importProject({format:'medexam-project-backup',project:{...v,examHistory:[],savedExams:[],archivedExams:[],activeExam:a}},userId,mode,cloudUploadApproved).activeExam);
     if(v.activeExam?.questions?.length) {
       const a=v.activeExam,questions=validateQuestions(a.questions,registry,true),answers=obj(a.userAnswers,'Active answers');
-      for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k)||!['A','B','C','D'].includes(v as string)) throw new Error('Invalid active answer.');
+      for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k && validResponse(q,v))) throw new Error('Invalid active answer.');
       const duration=int(a.durationMinutes || 30,'Duration',1,240), startedAt=a.startedAt===undefined?undefined:int(a.startedAt,'Start',1,1e14);
       if(startedAt && a.endsAt!==startedAt+duration*60000) throw new Error('Invalid saved timer.');
       const flags=list(a.flaggedQuestions || [],'Flags').map(x=>int(x,'Flag',1,1000000));

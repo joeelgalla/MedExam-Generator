@@ -121,3 +121,19 @@ CREATE POLICY "Read PDF data for your own project" ON public.review_pdf_parts
   FOR SELECT TO authenticated USING (
     project_id IN (SELECT id FROM public.projects WHERE user_id = (SELECT auth.uid()))
   );
+
+-- Embedded exam figures live outside the project JSON, chat and exports.
+create table public.question_figures (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  sha256 text not null check (sha256 ~ '^[a-f0-9]{64}$'),
+  mime text not null check (mime in ('image/png','image/jpeg')),
+  payload text not null check (octet_length(payload) between 1 and 2000000),
+  primary key (project_id, sha256)
+);
+alter table public.question_figures enable row level security;
+revoke all on public.question_figures from public, anon, authenticated;
+grant select on public.question_figures to authenticated;
+create policy "Read your own practice figures" on public.question_figures
+  for select to authenticated using (
+    project_id in (select id from public.projects where user_id = (select auth.uid()))
+  );

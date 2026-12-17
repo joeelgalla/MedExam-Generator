@@ -56,7 +56,7 @@ export function reviewView(project: Pick<Project,'activeExam'|'examHistory'|'sav
     const latest = byId.get(q.metadata.itemId || '');
     if (!latest || !latest.explanation || latest.explanation === q.explanation ||
         latest.vignette !== q.vignette || latest.leadIn !== q.leadIn ||
-        latest.correctAnswer !== q.correctAnswer || letters.some(k => latest.options[k] !== q.options[k])) return q;
+        latest.correctAnswer !== q.correctAnswer || latest.figureSha256!==q.figureSha256 || latest.requiredEntries!==q.requiredEntries || latest.responseType!==q.responseType || JSON.stringify(latest.alternatives)!==JSON.stringify(q.alternatives) || Object.keys(latest.options).length!==Object.keys(q.options).length || Object.keys(latest.options).some(k => latest.options[k] !== q.options[k])) return q;
     return {...q, explanation:latest.explanation, metadata:{...q.metadata, sources:latest.metadata.sources ?? q.metadata.sources}};
   }
   function display<T extends {questions: ExamQuestion[]}>(attempt:T): T {
