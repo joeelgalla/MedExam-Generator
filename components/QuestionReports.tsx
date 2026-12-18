@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { CheckCircle2, MessageSquareWarning } from 'lucide-react';
 import type { ExamQuestion, Project } from '../types';
 import { buildReportRow, reportItemId, MAX_REPORT_COMMENT, type QuestionReport, type ReportPlace, type ReportStore } from '../services/questionReports';
+import { PRIORITY_ID,priorityBank } from '../services/priorityPractice';
 import { linkAttemptsToExams } from '../services/examStatus';
 
 type Target = { question: ExamQuestion; where: ReportPlace; selectedOption: string | null; attemptId?: string | null };
@@ -31,7 +32,8 @@ export function QuestionReportProvider({ project, store, children }: { project: 
       // The exam screen and its results page both show the active exam; Progress rows name their attempt.
       const current = t.where !== 'progress';
       const attemptId = current ? project.activeExam.attemptId || null : t.attemptId || null;
-      const examId = current ? project.activeExam.examId || null : (attemptId && links.get(attemptId)) || null;
+      const sourceId = current ? project.activeExam.examId : attemptId && links.get(attemptId);
+      const examId = (sourceId===PRIORITY_ID ? priorityBank(project.savedExams,t.question.metadata.itemId)?.examId : sourceId) || null;
       const examTitle = (project.savedExams || []).find(e => e.examId === examId)?.title || (current ? project.activeExam.title || null : null);
       return { question: t.question, where: t.where, selectedOption: t.selectedOption, attemptId, examId, examTitle };
     };

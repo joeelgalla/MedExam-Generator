@@ -128,6 +128,19 @@ function parseFigures(value:unknown, p:Project): Project['practiceFigures'] {
   }));
 }
 
+function parsePriority(raw:unknown,questions:ExamQuestion[]):SavedExam['studyPriority'] {
+  const entries=Object.entries(obj(raw,'Study priority'));
+  const ids=new Set(questions.filter(q=>q.personalSource).map(q=>q.metadata.itemId));
+  if (!entries.length || entries.length!==questions.length) throw new Error('Incomplete study priority.');
+  return Object.fromEntries(entries.map(([id,value])=>{
+    if (!ids.has(id)) throw new Error('Invalid priority question.');
+    const {rank,tags}=obj(value,'Study priority');
+    const labels=[...new Set(list(tags,'Source tags',12).map(x=>str(x,'Source tag',48)))];
+    if (!labels.length) throw new Error('Missing source tag.');
+    return [id,{rank:int(rank,'Priority',1,6),tags:labels}];
+  }));
+}
+
 export function parseProjectExam(value: any, registry?: ObjectiveRegistry, allowLegacy=false): SavedExam {
   if (value?.format === 'medexam-practice') value = parseExam(value);
   const v = Array.isArray(value) ? { questions:value } : obj(value,'Exam');
@@ -136,7 +149,7 @@ export function parseProjectExam(value: any, registry?: ObjectiveRegistry, allow
   const usedRegistry = registry || incomingRegistry;
   const examId = v.examId ? ident(v.examId,'Exam ID') : crypto.randomUUID();
   const questions = validateQuestions(v.questions || v.exam,usedRegistry,allowLegacy).map((q,i)=>({...q, id:i+1, metadata:{...q.metadata,itemId:q.metadata.itemId || `${examId}-${i+1}`}}));
-  return { format:'medexam-exam',version:1,examId,...(v.attachments===undefined?{}:{attachments:parseAttachments(v.attachments)}),...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,MAX_SAVED_MINUTES), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
+  return { format:'medexam-exam',version:1,examId,...(v.studyPriority===undefined?{}:{studyPriority:parsePriority(v.studyPriority,questions)}),...(v.attachments===undefined?{}:{attachments:parseAttachments(v.attachments)}),...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,MAX_SAVED_MINUTES), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
 }
 const stem = (q: ExamQuestion) => `${q.vignette} ${q.leadIn}`.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function addExam(project: Project, exam: SavedExam): Project {

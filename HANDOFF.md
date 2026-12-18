@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Priority practice
+
+Only personal exams with studyPriority participate. Keep source labels and numeric ranks keyed by stable item ID on the saved exam. Original text stays in the owner-only review table. Ranks 1 through 3 form the recent selection. Paused and completed mixed sessions use a separate attempt ID and frozen order. Leave all saved exams, previous answer keys, notes and scores intact. Verify links, attachments, save, reload, resumption, and the transition from a partially completed regular exam when changing this flow.
+
 ## 2026-12-17 - Exam attachments and portable figures
 
 Exam-level attachments are visible before checking answers. Portable images belong to the imported project and are verified by SHA-256 at display. Keep the private originals directory and user histories separate. A resumed one-at-a-time attempt may compare wording via the saved item ID, with grading and order still bound to its own question snapshot.

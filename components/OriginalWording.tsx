@@ -1,6 +1,15 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import {pendingItems} from '../services/answerFeedback';
-import type {ActiveExamState,ExamQuestion} from '../types';
+import type {ActiveExamState,ExamQuestion,SavedExam} from '../types';
+
+const Tags=createContext(new Map<string,string[]>());
+export function SourceTags({question}:{question:ExamQuestion}) {
+  const tags=useContext(Tags).get(question.metadata.itemId || '');
+  if (!question.personalSource || !tags?.length) return null;
+  return <span aria-label="Source tags" className="inline-flex flex-wrap gap-1 print:hidden">
+    {tags.map(label=><span key={label} className="px-2 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-900">{label}</span>)}
+  </span>;
+}
 
 type Index = {project:string; items?:Set<string>};
 const Directory = createContext<Index|null>(null);
@@ -10,7 +19,7 @@ type Entry = {originals:Source[]; note:string};
 
 // Keep private text out of serialized state, exports, prompts and the DOM
 // until a student opens the specific source after answering.
-export function OriginalDirectory({project, attempt, children}:{project?:string; attempt?:ActiveExamState; children:React.ReactNode}) {
+export function OriginalDirectory({project, banks, attempt, children}:{project?:string; banks?:SavedExam[]; attempt?:ActiveExamState; children:React.ReactNode}) {
   const [directory,setDirectory]=useState<Index|null>(null);
   useEffect(()=>{
     if (!project) {setDirectory(null);return;}
@@ -26,9 +35,11 @@ export function OriginalDirectory({project, attempt, children}:{project?:string;
     return ()=>cancel.abort();
   },[project]);
   const pending=React.useMemo(()=>pendingItems(attempt),[attempt]);
-  return <Directory.Provider value={directory?.project===project ? directory : null}>
+  const tags=React.useMemo(()=>new Map((banks||[]).filter(b=>!b.retired)
+    .flatMap(b=>Object.entries(b.studyPriority||{}).map(([id,entry])=>[id,entry.tags] as const))),[banks]);
+  return <Tags.Provider value={tags}><Directory.Provider value={directory?.project===project ? directory : null}>
     <Pending.Provider value={pending}>{children}</Pending.Provider>
-  </Directory.Provider>;
+  </Directory.Provider></Tags.Provider>;
 }
 
 function EntryText({project,item}:{project:string; item:string}) {

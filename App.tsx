@@ -28,6 +28,7 @@ import ProjectMaterials from './components/ProjectMaterials';
 import WorkspaceDialog from './components/WorkspaceDialog';
 import {projectLock, type LockState} from './services/projectLock';
 import {cachedProject,cachedProjects,cacheProject} from './services/localProjects';
+import {PRIORITY_ID,priorityAttachments,priorityBank,startPriority} from './services/priorityPractice';
 import {emptyExam,importProject,parseProjectExam,addExam,beginProjectExam,submitProjectExam,downloadText,accountCopy,allowsOnlineAI} from './services/projectWorkflow';
 import {questionSources} from './services/generationPrompt';
 import ProjectForm from './components/ProjectForm'; // IMPORT PROJECT FORM
@@ -734,7 +735,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   const step=stepView(activeExam);
   // An unfinished attempt owns its exact prompts and answer IDs. Allow
   // comparison by stable item ID, never by its position in a revised bank.
-  const revised=step?.question.metadata.itemId && savedBank?.questions.find(q=>q.metadata.itemId===step.question.metadata.itemId);
+  const questionBank=activeExam.examId===PRIORITY_ID ? priorityBank(activeProject.savedExams,step?.question.metadata.itemId) : savedBank;
+  const revised=step?.question.metadata.itemId && questionBank?.questions.find(q=>q.metadata.itemId===step.question.metadata.itemId);
   const compare=step && revised && revised.correctAnswer===step.question.correctAnswer
     && revised.responseType===step.question.responseType
     && Object.keys(revised.options).sort().join()===Object.keys(step.question.options).sort().join()
@@ -824,7 +826,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
           reviewing={reviewing}>
-        <OriginalDirectory project={canConfigureTutor && reviewing ? activeProject.id : undefined}
+        <OriginalDirectory banks={activeProject.savedExams} project={canConfigureTutor && reviewing ? activeProject.id : undefined}
           attempt={activeTab==='exam' && step?.reveal ? activeExam : undefined}>
         <PortableFigures.Provider value={activeProject.practiceFigures}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
@@ -849,7 +851,17 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         {otherTab&&lockState==='waiting'&&<div role="alert"  className="p-4 rounded-xl border border-amber-200 bg-amber-50 mb-5 flex flex-wrap justify-between gap-4 items-center"><div><p className="font-medium text-amber-950">This project is active in another tab</p><p className="text-sm text-amber-900 mt-1">{lockMessage||'Continue here to bring over the latest saved answers. Or close the other tab; this one will become ready automatically.'}</p></div><button className="action-secondary" onClick={()=>{setLockMessage('Asking the other tab to save and switch. If it uses an older app version, close it and this tab will recover automatically.');lockController.current?.useHere();}}>Use this tab</button></div>}
         {activeExam.status==='active'&&!step&&activeExam.endsAt&&<ExamTimer key={activeExam.attemptId} endsAt={activeExam.endsAt} answered={Object.keys(activeExam.userAnswers).length} total={activeExam.questions.length}/>}
 
-        {activeTab==='overview'&&<ProjectExamTools onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={(exam,each)=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam,Date.now(),each),true);window.scrollTo(0,0);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>{setActiveTab('exam');window.scrollTo(0,0);}} onMaterials={()=>setActiveTab('materials')}/>}
+        {activeTab==='overview'&&<ProjectExamTools onPriority={recent=>{
+          if (otherTabRef.current || savingToAccountRef.current) return;
+          try {
+            const updated=startPriority(projectRef.current||activeProject,recent);
+            void updateActiveProject(updated,true);
+            window.scrollTo(0,0);
+            setError(null);
+            setGenerationNotice('');
+            setActiveTab('exam');
+          } catch (e) { setError((e as Error).message); }
+        }} onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={(exam,each)=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam,Date.now(),each),true);window.scrollTo(0,0);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>{setActiveTab('exam');window.scrollTo(0,0);}} onMaterials={()=>setActiveTab('materials')}/>}
         {activeTab==='generate'&&<ExamGeneratorPanel key={activeProject.id} project={activeProject} onGenerate={handleGenerate} onUpdate={updateActiveProject} onBack={()=>setActiveTab('overview')} onMaterials={()=>setActiveTab('materials')} onResume={()=>setActiveTab('exam')} onImport={()=>{setWorkspaceAction('import');setActiveTab('overview');}} loading={loading} disabled={otherTab||savingToAccount} signedIn={isAuthenticated} availability={aiAvailability} onCheckAccess={()=>{try{sessionStorage.removeItem(`medexam-ai-quota-${currentUserId}`);}catch{}setError(null);setAICheck(x=>x+1);}} error={error}/>}
         {activeTab==='materials'&&<ProjectMaterials project={activeProject} onUpdate={updateActiveProject} onGenerate={()=>setActiveTab('generate')} onSettings={()=>setIsEditingProjectDetails(true)} disabled={otherTab||loading||savingToAccount} signedIn={isAuthenticated}/>}
 
@@ -900,7 +912,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                  </div>
                  
                  <div className="flex flex-wrap items-center gap-2 print:hidden">
-                    <ExamAttachments key={savedBank?.examId} items={savedBank?.attachments}/>
+                    <ExamAttachments key={activeExam.examId} items={activeExam.examId===PRIORITY_ID ? priorityAttachments(activeProject.savedExams) : savedBank?.attachments}/>
                     <button
                         onClick={handlePrint}
                         className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-sm"

@@ -4,10 +4,12 @@ import type {Project,SavedExam} from '../types';
 import {parseProjectExam,addExam,mergePracticeBackup,downloadText,projectShare,emptyExam} from '../services/projectWorkflow';
 import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt,newestFirst} from '../services/examStatus';
 import {FeedbackChoice} from './AnswerFeedback';
+import {PriorityPractice} from './PriorityPractice';
+import {PRIORITY_ID,PRIORITY_TITLE} from '../services/priorityPractice';
 import WorkspaceDialog from './WorkspaceDialog';
 
-type Props={project:Project;onUpdate:(p:Project)=>void;onStart:(e:SavedExam,oneAtATime:boolean)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
-export default function ProjectExamTools({project,onUpdate,onStart,onError,onGenerate,onResume,onReview,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
+type Props={project:Project;onPriority:(recent:boolean)=>void;onUpdate:(p:Project)=>void;onStart:(e:SavedExam,oneAtATime:boolean)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
+export default function ProjectExamTools({project,onPriority,onUpdate,onStart,onError,onGenerate,onResume,onReview,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
   useEffect(()=>{if(initialAction)onActionConsumed();},[]);
   const file=useRef<HTMLInputElement>(null),backup=useRef<HTMLInputElement>(null);
   const [dialog,setDialog]=useState<'import'|'share'|null>(initialAction||null);
@@ -46,6 +48,7 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
   };
   const friendMessage=`I’m sharing ${project.name}.\n1. Open ${typeof window==='undefined'?'https://med-exam-generator.vercel.app':window.location.origin}/?import=project\n2. Sign in, then choose Import project and select the attached .medexam file. You can also try it without an account.\n3. Choose an exam, then Start exam. You get your own answers, timer and results.\nBuilt-in AI availability depends on account access and the service’s quota.`;
   return <div className="space-y-7 print:hidden">
+    <PriorityPractice project={project} disabled={disabled} onStart={onPriority}/>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
       <h2 className="text-2xl font-semibold tracking-tight">Create an exam</h2>
       <p className="mt-2 text-slate-600 leading-relaxed">Generate from your study materials, or import a question file.</p>
@@ -97,7 +100,7 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
         <button className="action-quiet" onClick={onProgress}>Review answers and progress <ArrowRight className="w-4 h-4"/></button>
       </div>
       <ul className="divide-y">{(allAttempts?attempts:attempts.slice(0,5)).map(a=>{
-        const title=examTitles.get(attemptLinks.get(a.id)||'')||`Exam · ${a.totalQuestions} questions`;
+        const title=a.examId===PRIORITY_ID ? PRIORITY_TITLE : examTitles.get(attemptLinks.get(a.id)||'')||`Exam · ${a.totalQuestions} questions`;
         const date=Number.isNaN(Date.parse(a.date))?'Earlier attempt':new Date(a.date).toLocaleString();
         return <li key={a.id}>
           <button type="button" onClick={()=>onReview(a.id)} className="w-full p-3 rounded-lg flex items-center gap-3 text-left text-sm hover:bg-blue-50">

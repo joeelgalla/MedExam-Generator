@@ -1,5 +1,7 @@
 import type {ActiveExamState,ExamAttempt,Project} from '../types';
 
+import {PRIORITY_ID,PRIORITY_TITLE} from './priorityPractice.ts';
+
 type ExamSource=Pick<Project,'examHistory'|'savedExams'|'activeExam'>;
 
 const itemIds=(questions:{metadata?:{itemId?:string}}[])=>new Set(questions.map(q=>q.metadata?.itemId).filter((id):id is string=>Boolean(id)));
@@ -15,7 +17,7 @@ export function linkAttemptsToExams(project:ExamSource):Map<string,string> {
   const links=new Map<string,string>();
   for(const attempt of project.examHistory){
     if(attempt.examId){
-      if(project.savedExams?.some(e=>e.examId===attempt.examId))links.set(attempt.id,attempt.examId);
+      if(attempt.examId===PRIORITY_ID || project.savedExams?.some(e=>e.examId===attempt.examId))links.set(attempt.id,attempt.examId);
       continue;
     }
     if(activeAttemptId===attempt.id&&activeExamId&&exams.some(e=>e.examId===activeExamId)){links.set(attempt.id,activeExamId);continue;}
@@ -59,7 +61,7 @@ export function attemptReview(project:ExamSource, attemptId:string) {
   const exam:ActiveExamState={
     attemptId,examId,status:'completed',configOpen:false,questionCount:attempt.questions.length,
     questions:attempt.questions,userAnswers:attempt.answers,flaggedQuestions:attempt.flaggedQuestions||[],
-    title:project.savedExams?.find(e=>e.examId===examId)?.title || 'Past exam',
+    title:examId===PRIORITY_ID?PRIORITY_TITLE:project.savedExams?.find(e=>e.examId===examId)?.title || 'Past exam',
     difficulty:attempt.difficulty || 'standard',
   };
   return {exam,attempt,attempts};

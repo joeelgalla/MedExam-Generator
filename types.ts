@@ -124,6 +124,8 @@ export type ExamAttachment = {label:string; text?:string; figureSha256?:string};
 export type PracticeFigures = Record<string,{mime:'image/png'|'image/jpeg'; payload:string}>;
 
 export interface SavedExam {
+  // Owner-defined provenance stays outside the question and tutor payload.
+  studyPriority?: Record<string, {rank:number; tags:string[]}>;
   attachments?: ExamAttachment[];
   format: 'medexam-exam';
   version: 1;

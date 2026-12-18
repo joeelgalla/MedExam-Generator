@@ -9,7 +9,7 @@ import { CheckCircle2, XCircle, BrainCircuit, Tag, BookOpen, Flag, Highlighter, 
 import { applyTextMark, emptyMarks, textSegments, type AnnotationTool, type TextMarks } from '../services/textAnnotations';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import { CaseText } from './CaseText';
-import {OriginalWording} from './OriginalWording';
+import {OriginalWording,SourceTags} from './OriginalWording';
 import ReviewSources from './ReviewSources';
 import { WrittenLesson } from './WrittenLesson';
 import { parseLesson } from '../services/writtenLesson';
@@ -133,6 +133,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
       {/* Header Metadata */}
       <div className={`relative px-6 py-3 border-b flex flex-wrap gap-3 items-center text-xs text-slate-600 print:bg-transparent print:border-b print:border-gray-300 ${isFlagged ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 border-slate-200'}`}>
         <span className="font-bold text-slate-900 text-sm">Q{index + 1}</span>
+        <SourceTags question={question}/>
         {!hideMetadata && <>{Boolean(question.metadata.week) && <div className="flex items-center gap-1 print:hidden">
           <BookOpen className="w-3 h-3" /> Week {question.metadata.week}
         </div>}

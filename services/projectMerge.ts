@@ -38,8 +38,14 @@ export function mergeProjectCopies(local:Project,remote:Project,baseline?:Projec
  }
  const a=local.activeExam,b=remote.activeExam;
  const unfinished=(x:typeof a)=>x.status==='active'&&x.questions.length>0&&!voided.has(x.attemptId || '')&&!examHistory.some(h=>h.id===x.attemptId);
- if(unfinished(a)&&unfinished(b)&&a.attemptId!==b.attemptId)throw new Error('Two devices have different unfinished exams. Finish one, then retry sync; your device copy is preserved.');
- let activeExam=latest.activeExam;
+ // Switching practice can archive one snapshot and start another in one
+ // save. Never retire a snapshot with unseen changes on another device.
+ const parked=(x:typeof a)=>!!x.attemptId&&archivedExams.some(y=>y.attemptId===x.attemptId&&canonical(y)===canonical(x));
+ const switched=unfinished(a)&&unfinished(b)&&a.attemptId!==b.attemptId;
+ const switchingFromBaseline=switched && !!baseline && canonical(baseline.activeExam)===canonical(b) &&
+   local.archivedExams?.some(x=>x.attemptId===b.attemptId);
+ if(switched && !switchingFromBaseline && parked(a)===parked(b))throw new Error('Two devices have different unfinished exams. Finish one, then retry sync; your device copy is preserved.');
+ let activeExam=switched ? (switchingFromBaseline||parked(b)?a:b) : latest.activeExam;
  if(voided.has(activeExam.attemptId || '')) activeExam=voided.has(a.attemptId || '')?b:a;
  // A newer settings-only edit cannot erase another device's running exam.
  // An explicit set-aside is preserved by its matching archived attempt.
