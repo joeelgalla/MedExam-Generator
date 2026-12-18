@@ -813,7 +813,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
           reviewing={reviewing}>
-        <OriginalDirectory project={canConfigureTutor && reviewing ? activeProject.id : undefined}>
+        <OriginalDirectory project={canConfigureTutor && reviewing ? activeProject.id : undefined}
+          attempt={activeTab==='exam' && step?.reveal ? activeExam : undefined}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
           tutorScope:{userId:currentUserId!,projectId:activeProject.id,attemptId:activeExam.attemptId},
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,

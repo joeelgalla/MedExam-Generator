@@ -156,7 +156,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
             <RefreshCw className="w-3 h-3" /> Maintenance
           </span>
         )}
-        {hideMetadata && question.metadata.caseId && <span>Shared case</span>}
+        {hideMetadata && question.metadata.caseId && <span>{question.metadata.caseId.startsWith('related-')?'Linked questions':'Shared case'}</span>}
         
         {/* Report and Flag */}
         {(!isSubmitted || feedbackMode) && (

@@ -73,3 +73,15 @@ export function mergeSteps(a: ActiveExamState, b: ActiveExamState, latest: Activ
   const step = latest.step?.checked === furthest.step!.checked ? latest.step : furthest.step;
   return {...latest, step, startedAt: undefined, endsAt: undefined};
 }
+
+// A verbatim passage can contain several separate questions. Only warn if
+// another question using that text is still ahead in this particular attempt.
+export function pendingItems(exam?: ActiveExamState): Set<string> {
+  const ids=new Set<string>();
+  if (!exam?.step || exam.status!=='active') return ids;
+  for (const i of caseOrder(exam.questions).slice(exam.step.checked)) {
+    const id=exam.questions[i].metadata.itemId;
+    if (id) ids.add(id);
+  }
+  return ids;
+}

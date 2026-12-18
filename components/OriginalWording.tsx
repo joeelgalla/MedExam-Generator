@@ -1,14 +1,16 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
-import type {ExamQuestion} from '../types';
+import {pendingItems} from '../services/answerFeedback';
+import type {ActiveExamState,ExamQuestion} from '../types';
 
 type Index = {project:string; items?:Set<string>};
 const Directory = createContext<Index|null>(null);
-type Source = {source:string; text:string};
+type Source = {source:string; text:string; alsoFor?:string[]};
+const Pending = createContext<Set<string>>(new Set());
 type Entry = {originals:Source[]; note:string};
 
 // Keep private text out of serialized state, exports, prompts and the DOM
 // until a student opens the specific source after answering.
-export function OriginalDirectory({project, children}:{project?:string; children:React.ReactNode}) {
+export function OriginalDirectory({project, attempt, children}:{project?:string; attempt?:ActiveExamState; children:React.ReactNode}) {
   const [directory,setDirectory]=useState<Index|null>(null);
   useEffect(()=>{
     if (!project) {setDirectory(null);return;}
@@ -23,7 +25,10 @@ export function OriginalDirectory({project, children}:{project?:string; children
     load().catch(()=>{if(!cancel.signal.aborted)setDirectory({project});});
     return ()=>cancel.abort();
   },[project]);
-  return <Directory.Provider value={directory?.project===project ? directory : null}>{children}</Directory.Provider>;
+  const pending=React.useMemo(()=>pendingItems(attempt),[attempt]);
+  return <Directory.Provider value={directory?.project===project ? directory : null}>
+    <Pending.Provider value={pending}>{children}</Pending.Provider>
+  </Directory.Provider>;
 }
 
 function EntryText({project,item}:{project:string; item:string}) {
@@ -47,10 +52,22 @@ function EntryText({project,item}:{project:string; item:string}) {
   if (!loaded) return <p role="alert">Original wording unavailable. <button className="underline" onClick={()=>{setLoaded(undefined);setRetry(n=>n+1);}}>Retry</button></p>;
   return <div className="mt-2 space-y-3">
     <p className="text-slate-600">These are the original notes. They can contain mistakes or older answers. {loaded.note}</p>
-    {loaded.originals.map((entry,i)=><div key={i} className="border-l-2 border-indigo-300 pl-3">
-      <p className="font-semibold text-indigo-900">{entry.source}</p>
-      <p className="mt-1 whitespace-pre-wrap text-slate-800">{entry.text}</p>
-    </div>)}
+    {loaded.originals.map((entry,i)=><Passage key={i} entry={entry}/>)}
+  </div>;
+}
+
+function Passage({entry}:{entry:Source}) {
+  const pending=useContext(Pending);
+  const [shown,setShown]=useState(false);
+  if (!shown && Array.isArray(entry.alsoFor) && entry.alsoFor.some(id=>pending.has(id))) {
+    return <button type="button" onClick={()=>setShown(true)}
+      className="text-left text-amber-900 bg-amber-50 rounded-md px-3 py-2">
+      This passage may reveal a later answer. <span className="font-semibold underline">Show anyway</span>
+    </button>;
+  }
+  return <div className="border-l-2 border-indigo-300 pl-3">
+    <p className="font-semibold text-indigo-900">{entry.source}</p>
+    <p className="mt-1 whitespace-pre-wrap text-slate-800">{entry.text}</p>
   </div>;
 }
 

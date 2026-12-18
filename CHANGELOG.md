@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Shared passages in feedback
+
+Added a spoiler warning for original passages shared with unanswered questions. Distinguished linked questions about different patients from parts of a single case. Tested the remaining item list after case reordering and completion.
+
 ## 2026-12-17 - Long saved exams
 
 Raised the validation limits for saved exams, flags and restored timers. Exam cards in one-at-a-time mode show that the attempt is untimed. Added a test that restores a paused paper past question 200, completes it, and restores its score.

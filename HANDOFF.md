@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Shared passages in feedback
+
+Private review excerpts can include alsoFor, an array of other stable item IDs using that passage. During one-at-a-time review, the passage stays behind a spoiler warning if any of those items remain unlocked. Use the related- prefix for linked questions involving different patients. Ordinary case IDs still use the shared case label.
+
 ## 2026-12-17 - Long saved exams
 
 Large saved papers and backups support 500 questions and up to two minutes per item at that maximum. Generation limits remain unchanged. For a consolidation, keep stable metadata item IDs, number questions sequentially, and preserve previous attempt snapshots. Retire the replaced cards with a higher revision so they stay hidden on sync.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture} from './fixtures.ts';
-import {caseOrder,moveStep,stepView,enterSteps} from '../services/answerFeedback.ts';
+import {pendingItems,caseOrder,moveStep,stepView,enterSteps} from '../services/answerFeedback.ts';
 import {importProject,parseProjectExam,beginProjectExam,submitProjectExam} from '../services/projectWorkflow.ts';
 import {mergeProjectCopies} from '../services/projectMerge.ts';
 
@@ -80,4 +80,20 @@ test('a stale tab or later setting change cannot undo an explicit blank or unloc
   assert.equal(mergeProjectCopies(p,b).activeExam.step?.checked,1);
   p.activeExam.userAnswers[1]='A';
   assert.throws(()=>mergeProjectCopies(p,b),/checked answer/);
+});
+
+test('a shared original is guarded only for items still ahead in the current display order',()=>{
+  let a=start().activeExam;
+  a.questions[0].metadata.caseId='related-1';
+  a.questions[2].metadata.caseId='related-1';
+  const ids=a.questions.map(q=>q.metadata.itemId);
+  assert.deepEqual([...pendingItems(a)],[ids[0],ids[2],ids[1]]);
+  a.userAnswers[1]='B';
+  a=moveStep(a,'check');
+  assert.deepEqual([...pendingItems(a)],[ids[2],ids[1]]);
+  a.userAnswers[3]='B';
+  a=moveStep(a,'check');
+  assert.deepEqual([...pendingItems(a)],[ids[1]]);
+  assert.equal(pendingItems({...a,status:'completed'}).size,0);
+  assert.equal(pendingItems(start(false).activeExam).size,0);
 });
