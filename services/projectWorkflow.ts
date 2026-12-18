@@ -91,6 +91,43 @@ export function validateQuestions(value: unknown, registry?: ObjectiveRegistry, 
       metadata: { losTested:list(m.losTested,'Learning objectives',30).map(x=>str(x,'Objective',5000)), cluster:str(m.cluster,'Cluster',250), cognitiveLevel:m.cognitiveLevel, subtype:str(m.subtype,'Subtype',80) as any, week: m.week === undefined ? 0 : int(m.week,'Week',0,1000), ...(objectiveIds ? {objectiveIds}:{}), ...(topicId ? {topicId}:{}), ...(bucketId ? {bucketId}:{}), ...(itemId ? {itemId}:{}), ...(m.caseId ? {caseId:ident(m.caseId,'Case ID')}:{}), ...(m.sourceDocument ? {sourceDocument:str(m.sourceDocument,'Source document',500)}:{}), ...(sources ? {sources}:{}), ...(m.coverageNote ? {coverageNote:str(m.coverageNote,'Objective task',2000)}:{}), ...(m.rechecksItemId ? {rechecksItemId:ident(m.rechecksItemId,'Recheck item ID')}:{}), ...(m.isMaintenance === true ? {isMaintenance:true}:{}) } };
   });
 }
+function parseAttachments(value: unknown): NonNullable<SavedExam['attachments']> {
+  return list(value,'Exam attachments',12).map(raw=>{
+    const a=obj(raw,'Attachment');
+    const label=str(a.label,'Reference name',100);
+    const text=a.text===undefined ? undefined : str(a.text,'Reference text',5000);
+    const hash=a.figureSha256;
+    if (hash!==undefined && (typeof hash!=='string' || !/^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid attachment figure.');
+    if (!text && !hash) throw new Error('Empty exam attachment.');
+    return {label,...(text?{text}:{}),...(hash?{figureSha256:hash}:{})};
+  });
+}
+
+// A portable study copy can carry its case figures. Never inherit access to
+// another project's storage or trust an arbitrary data URL from a JSON file.
+function parseFigures(value:unknown, p:Project): Project['practiceFigures'] {
+  const allowed=new Set<string>();
+  const add=(q:ExamQuestion)=>{if(q.figureSha256) allowed.add(q.figureSha256);};
+  for(const e of p.savedExams || []){
+    e.questions.forEach(add);
+    e.attachments?.forEach(a=>{if(a.figureSha256) allowed.add(a.figureSha256);});
+  }
+  for(const attempt of [p.activeExam,...p.examHistory,...(p.archivedExams||[])]) attempt.questions.forEach(add);
+  const entries=Object.entries(obj(value,'Embedded figures'));
+  if(entries.length>200) throw new Error('Too many embedded figures.');
+  let total=0;
+  return Object.fromEntries(entries.map(([hash,raw])=>{
+    if(!allowed.has(hash)) throw new Error('Unexpected embedded figure.');
+    const f=obj(raw,'Figure');
+    const payload=str(f.payload,'Image data',2_000_000);
+    total+=payload.length;
+    const prefix=f.mime==='image/png'?'iVBORw0KGgo':f.mime==='image/jpeg'?'/9j/':null;
+    if(!prefix || !payload.startsWith(prefix) || total>12_000_000 || payload.length%4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload))
+      throw new Error('Invalid embedded figure.');
+    return [hash,{mime:f.mime,payload}];
+  }));
+}
+
 export function parseProjectExam(value: any, registry?: ObjectiveRegistry, allowLegacy=false): SavedExam {
   if (value?.format === 'medexam-practice') value = parseExam(value);
   const v = Array.isArray(value) ? { questions:value } : obj(value,'Exam');
@@ -99,7 +136,7 @@ export function parseProjectExam(value: any, registry?: ObjectiveRegistry, allow
   const usedRegistry = registry || incomingRegistry;
   const examId = v.examId ? ident(v.examId,'Exam ID') : crypto.randomUUID();
   const questions = validateQuestions(v.questions || v.exam,usedRegistry,allowLegacy).map((q,i)=>({...q, id:i+1, metadata:{...q.metadata,itemId:q.metadata.itemId || `${examId}-${i+1}`}}));
-  return { format:'medexam-exam',version:1,examId,...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,MAX_SAVED_MINUTES), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
+  return { format:'medexam-exam',version:1,examId,...(v.attachments===undefined?{}:{attachments:parseAttachments(v.attachments)}),...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,MAX_SAVED_MINUTES), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
 }
 const stem = (q: ExamQuestion) => `${q.vignette} ${q.leadIn}`.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function addExam(project: Project, exam: SavedExam): Project {
@@ -155,7 +192,7 @@ export function mergePracticeBackup(project: Project, value: unknown): Project {
 export function projectShare(p: Project, includeSources=true, includeExams=true) {
   // Explicit allowlist: no user identity, answers, flags, active timers or history.
   return {format:'medexam-project',version:1,name:p.name,description:p.description,questionWritingInstructions:p.questionWritingInstructions || '',styleExamples:p.styleExamples || [],examReferenceFiles:includeSources?(p.examReferenceFiles||[]):[],sourcePolicy:p.sourcePolicy||'course-first',registry:p.registry,referenceTotalQuestions:p.referenceTotalQuestions,
-    learningObjectivesFiles:p.learningObjectivesFiles.map(f=>({...f})),blueprint:p.blueprint.map(s=>({...s,files:includeSources?s.files:[]})),savedExams:includeExams?(p.savedExams || []).filter(e=>!e.retired && !e.questions.some(q=>q.personalSource)):[],storageMode:'local'};
+    learningObjectivesFiles:p.learningObjectivesFiles.map(f=>({...f})),blueprint:p.blueprint.map(s=>({...s,files:includeSources?s.files:[]})),savedExams:includeExams?(p.savedExams || []).filter(e=>!e.retired && !e.attachments?.length && !e.questions.some(q=>q.personalSource)):[],storageMode:'local'};
 }
 export function importProject(value: any, userId: string, mode:'local'|'cloud', cloudUploadApproved=false): Project {
   const backup=value?.format==='medexam-project-backup'; const v=obj(backup?value.project:value,'Project');
@@ -179,7 +216,7 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
     });
     if(new Set(project.examHistory.map(a=>a.id)).size!==project.examHistory.length) throw new Error('Duplicate attempt IDs in backup.');
     project.examHistory=project.examHistory.filter(a=>!project.voidedAttemptIds!.includes(a.id));
-    project.archivedExams=list(v.archivedExams || [],'Unfinished exams',100).map(a=>importProject({format:'medexam-project-backup',project:{...v,examHistory:[],savedExams:[],archivedExams:[],activeExam:a}},userId,mode,cloudUploadApproved).activeExam);
+    project.archivedExams=list(v.archivedExams || [],'Unfinished exams',100).map(a=>importProject({format:'medexam-project-backup',project:{...v,practiceFigures:undefined,examHistory:[],savedExams:[],archivedExams:[],activeExam:a}},userId,mode,cloudUploadApproved).activeExam);
     if(v.activeExam?.questions?.length) {
       const a=v.activeExam,questions=validateQuestions(a.questions,registry,true),answers=obj(a.userAnswers,'Active answers');
       for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k && validResponse(q,v))) throw new Error('Invalid active answer.');
@@ -195,6 +232,7 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
       if(a.recoveredFromAttemptId) project.activeExam.recoveredFromAttemptId=ident(a.recoveredFromAttemptId,'Recovered attempt ID');
     }
   }
+  if(v.practiceFigures!==undefined) project.practiceFigures=parseFigures(v.practiceFigures,project);
   // Account storage and permission to send sources to Gemini are independent.
   project.allowOnlineAI=mode==='cloud' && v.storageMode!=='local' && v.allowOnlineAI!==false;
   return project;

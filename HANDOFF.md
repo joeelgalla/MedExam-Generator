@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Exam attachments and portable figures
+
+Exam-level attachments are visible before checking answers. Portable images belong to the imported project and are verified by SHA-256 at display. Keep the private originals directory and user histories separate. A resumed one-at-a-time attempt may compare wording via the saved item ID, with grading and order still bound to its own question snapshot.
+
 ## 2026-12-17 - Shared passages in feedback
 
 Private review excerpts can include alsoFor, an array of other stable item IDs using that passage. During one-at-a-time review, the passage stays behind a spoiler warning if any of those items remain unlocked. Use the related- prefix for linked questions involving different patients. Ordinary case IDs still use the shared case label.

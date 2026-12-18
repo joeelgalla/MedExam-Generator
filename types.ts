@@ -120,7 +120,11 @@ export interface ObjectiveRegistry {
   buckets: Record<string, string>;
 }
 
+export type ExamAttachment = {label:string; text?:string; figureSha256?:string};
+export type PracticeFigures = Record<string,{mime:'image/png'|'image/jpeg'; payload:string}>;
+
 export interface SavedExam {
+  attachments?: ExamAttachment[];
   format: 'medexam-exam';
   version: 1;
   examId: string;
@@ -145,6 +149,7 @@ export interface Project {
   sourcePolicy?: 'course-first' | 'all-sources';
   registry?: ObjectiveRegistry;
   savedExams?: SavedExam[];
+  practiceFigures?: PracticeFigures;
   archivedExams?: ActiveExamState[];
   storageMode?: 'local' | 'cloud';
   syncPending?: boolean;

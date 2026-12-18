@@ -4,6 +4,8 @@ import {clearTutorSessions,takeVisibleTutor} from './services/tutorSession';
 import type {TutorRequest} from './services/tutorRequest';
 import { reviewView } from './services/writtenLesson';
 import { attemptReview } from './services/examStatus';
+import { ExamAttachments } from './components/ExamAttachments';
+import { PortableFigures } from './components/QuestionFigure';
 import { ReviewAccess } from './components/ReviewAccess';
 import ProjectPdfs from './components/ProjectPdfs';
 import { attachReviewSources } from './services/reviewSources';
@@ -723,12 +725,21 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   // Notes and reports must address the selected submission, not another running attempt.
   const reviewProject=review ? {...activeProject,activeExam} : activeProject;
   // Show the saved exam's current name; attempts keep a copy of the name from when they started.
-  const examTitle=(activeProject.savedExams||[]).find(e=>e.examId===activeExam.examId)?.title||activeExam.title;
+  const savedBank=activeProject.savedExams?.find(e=>e.examId===activeExam.examId);
+  const examTitle=savedBank?.title||activeExam.title;
   // Question reports are stored per account, so they need the signed-in owner of this project.
   const reportsEnabled=isSupabaseConfigured&&!localMode&&Boolean(currentUserId)&&activeProject.userId===currentUserId;
   const canConfigureTutor=reportsEnabled && activeProject.storageMode!=='local';
   const showTutor=allowsOnlineAI(activeProject) || canConfigureTutor;
   const step=stepView(activeExam);
+  // An unfinished attempt owns its exact prompts and answer IDs. Allow
+  // comparison by stable item ID, never by its position in a revised bank.
+  const revised=step?.question.metadata.itemId && savedBank?.questions.find(q=>q.metadata.itemId===step.question.metadata.itemId);
+  const compare=step && revised && revised.correctAnswer===step.question.correctAnswer
+    && revised.responseType===step.question.responseType
+    && Object.keys(revised.options).sort().join()===Object.keys(step.question.options).sort().join()
+    && (revised.vignette!==step.question.vignette || revised.leadIn!==step.question.leadIn
+        || Object.keys(revised.options).some(k=>revised.options[k]!==step.question.options[k]));
   const reviewing=activeTab==='analytics' || (activeTab==='exam' && (activeExam.status==='completed' || !!step?.reveal));
   const changeStep=(action:StepAction|'enter')=>{
     const p=projectRef.current;
@@ -815,6 +826,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
           reviewing={reviewing}>
         <OriginalDirectory project={canConfigureTutor && reviewing ? activeProject.id : undefined}
           attempt={activeTab==='exam' && step?.reveal ? activeExam : undefined}>
+        <PortableFigures.Provider value={activeProject.practiceFigures}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
           tutorScope:{userId:currentUserId!,projectId:activeProject.id,attemptId:activeExam.attemptId},
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
@@ -887,7 +899,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                      <p className="text-gray-600 mt-2">Questions: {activeExam.questions.length} | Difficulty: {activeExam.difficulty?.toUpperCase() || 'STANDARD'}</p>
                  </div>
                  
-                 <div className="flex items-center gap-3 print:hidden">
+                 <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <ExamAttachments key={savedBank?.examId} items={savedBank?.attachments}/>
                     <button
                         onClick={handlePrint}
                         className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-sm"
@@ -936,6 +949,14 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             {/* Question List */}
             {activeExam.questions.length > 0 && !loading && (
             <div className="space-y-6 animate-slideUp print:space-y-8">
+                {compare && revised && <details key={revised.metadata.itemId}
+                  className="print:hidden rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-slate-800">
+                  <summary className="cursor-pointer text-blue-800 font-semibold">See updated wording for this question</summary>
+                  <p className="my-2 text-slate-600">Your attempt keeps the question you started with. Answer on the card below.</p>
+                  <p className="whitespace-pre-line">{revised.vignette}</p>
+                  <p className="my-2 font-medium">{revised.leadIn}</p>
+                  {Object.keys(revised.options).sort().map(k=><p key={k}>{k}. {revised.options[k]}</p>)}
+                </details>}
                 {step ? <AnswerFeedback exam={activeExam} disabled={otherTab} move={changeStep}
                   pause={pauseStep} finish={handleFinishExam}>{card}</AnswerFeedback> :
                 <GuidedReview key={activeExam.attemptId || activeExam.examId} questions={activeExam.questions}
@@ -984,6 +1005,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         )}
         </FlagNoteScope>
         </ReviewAccess.Provider>
+        </PortableFigures.Provider>
         </OriginalDirectory>
         </ProjectPdfs>
         </QuestionReportScope>

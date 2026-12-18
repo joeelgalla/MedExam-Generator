@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Exam attachments and portable figures
+
+Added a reference dialog, validated embedded PNG and JPEG assets for project imports, and a read-only wording comparison for older attempts. Ordinary share downloads exclude private exams and embedded images. Verified typecheck, build, 160 tests, local import and simulated account sessions, including enlarging successive figures and resuming after a reload.
+
 ## 2026-12-17 - Shared passages in feedback
 
 Added a spoiler warning for original passages shared with unanswered questions. Distinguished linked questions about different patients from parts of a single case. Tested the remaining item list after case reordering and completion.
