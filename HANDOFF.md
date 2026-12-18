@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Local project reload
+
+Device-only projects can load while the auth client reports an empty initial session. Keep that read independent of sign-in state and verify an imported exam survives page reload with no account.
+
 ## 2026-12-17 - Recovery during sync outages
 
 Apply supabase/save_exam_progress.sql on existing installations before rollout. The server checks owner, attempt and version. Keep the full merge for conflicts or changes beyond progress. Do not treat a background cloud read as the baseline of an older device copy. The project link opens the signed-in owner’s cached copy first. Test interrupted reload and same-attempt conflicts after future edits.

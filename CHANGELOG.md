@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Local project reload
+
+Fixed a race that hid device projects after a signed-out refresh. Verified file import, starting recent questions, checking an answer, pausing, reloading and continuing on the next question at 390 and 1240 pixels.
+
 ## 2026-12-17 - Device recovery and exam progress saves
 
 Open cached exams while checking cloud changes, load the requested project independently and send only answer, flag and position changes for ordinary exam saves. Keep source lookups alive across questions, reuse opened passages and distinguish a delayed authentication service from an expired session. Typecheck and 165 tests passed. Simulated server failures at two widths preserved the checked answer and resumed on the next question.

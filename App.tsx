@@ -140,19 +140,22 @@ function App() {
 
 
       } else {
-        loadGeneration.current++;clearTutorSessions();
+        // A signed-out INITIAL_SESSION can arrive after IndexedDB starts.
+        // Only invalidate account reads. Device projects do not depend on auth.
+        if(!localMode)loadGeneration.current++;
+        clearTutorSessions();
         setIsAuthenticated(false);
         setCurrentUser(null);
         setCurrentUserId(null);
         setIsAdmin(false);
-        setLoadingProjects(false);
+        if(!localMode)setLoadingProjects(false);
       }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  useEffect(()=>{ if(localMode) loadProjects('local'); else if(currentUserId) loadProjects(currentUserId); },[currentUserId]);
+  useEffect(()=>{ if(localMode) loadProjects('local'); else if(currentUserId) loadProjects(currentUserId); },[localMode ? 'local' : currentUserId]);
   useEffect(()=>{projectRef.current=activeProject;},[activeProject]);
   useEffect(()=>{loadingRef.current=loading;},[loading]);
   useEffect(()=>{if(!isAuthenticated)return;let alive=true;setAIAvailability({available:false,reason:'Checking AI access…'});getAIAvailability().then(status=>{let quota='';try{quota=sessionStorage.getItem(`medexam-ai-quota-${currentUserId}`)||'';}catch{}if(alive)setAIAvailability(quota?{available:false,reason:quota}:status);});return()=>{alive=false;};},[isAuthenticated,currentUserId,aiCheck]);
