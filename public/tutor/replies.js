@@ -16,17 +16,17 @@ self.addEventListener('message', event => {
   let entry = replies.get(id);
   if (action === 'send' && !entry && typeof body === 'string' && typeof authorization === 'string') {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 65000);
+    const timer = setTimeout(() => controller.abort(), 110000);
     const result = fetch('/api/chat', {
       method: 'POST',
       headers: { Authorization: authorization, 'Content-Type': 'application/json' },
       body, signal: controller.signal, redirect: 'error', cache: 'no-store',
     }).then(async response => ({status: response.status, text: await response.text()}))
-      .catch(() => ({failed: true}))
+      .catch(() => ({failed: true,timeout:controller.signal.aborted}))
       .finally(() => clearTimeout(timer));
     entry = { controller, result };
     replies.set(id, entry);
-    setTimeout(() => replies.delete(id), 90000);
+    setTimeout(() => replies.delete(id), 130000);
   }
   // Looking up an unknown ID must never trigger another paid generation.
   if (!entry) {

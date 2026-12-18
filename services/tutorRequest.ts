@@ -46,6 +46,7 @@ function exchange(worker: ServiceWorker, {id,signal}: TutorRequest, post?: Post)
     port1.onmessage = ({data}) => {
       cleanup();
       if (data?.missing) reject(new Error(missing));
+      else if (data?.timeout) reject(new Error('The tutor timed out. Your question is saved in this tab. Nothing was resent.'));
       else if (data?.failed || typeof data?.text!=='string') reject(new Error('The connection to the tutor was interrupted.'));
       else {
         try { resolve(new Response(data.text || null, {status:data.status})); }

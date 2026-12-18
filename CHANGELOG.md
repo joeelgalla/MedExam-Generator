@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Device recovery and exam progress saves
+
+Open cached exams while checking cloud changes, load the requested project independently and send only answer, flag and position changes for ordinary exam saves. Keep source lookups alive across questions, reuse opened passages and distinguish a delayed authentication service from an expired session. Typecheck and 165 tests passed. Simulated server failures at two widths preserved the checked answer and resumed on the next question.
+
 ## 2026-12-17 - High priority first
 
 Added ranked one-at-a-time practice across eligible exams, an optional recent-only selection and per-question source labels. The session preserves linked feedback, reuses reference sheets, and keeps the previous attempt under Unfinished attempts. Tested private imports, grade and history restoration, skipping, linked cases and device conflicts. Rehearsed the switch and reload on two viewport sizes using simulated account responses.

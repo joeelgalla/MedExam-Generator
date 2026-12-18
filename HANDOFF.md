@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Recovery during sync outages
+
+Apply supabase/save_exam_progress.sql on existing installations before rollout. The server checks owner, attempt and version. Keep the full merge for conflicts or changes beyond progress. Do not treat a background cloud read as the baseline of an older device copy. The project link opens the signed-in owner’s cached copy first. Test interrupted reload and same-attempt conflicts after future edits.
+
 ## 2026-12-17 - Priority practice
 
 Only personal exams with studyPriority participate. Keep source labels and numeric ranks keyed by stable item ID on the saved exam. Original text stays in the owner-only review table. Ranks 1 through 3 form the recent selection. Paused and completed mixed sessions use a separate attempt ID and frozen order. Leave all saved exams, previous answer keys, notes and scores intact. Verify links, attachments, save, reload, resumption, and the transition from a partially completed regular exam when changing this flow.

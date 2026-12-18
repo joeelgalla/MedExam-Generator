@@ -61,6 +61,7 @@ function App() {
   const lockController=useRef<ReturnType<typeof projectLock>|null>(null);
   const loadingRef=useRef(false);
   const otherTabRef=useRef(false);
+  const loadGeneration=useRef(0);
   const cloudTimers=useRef(new Map<string,ReturnType<typeof setTimeout>>());
   const projectRef=useRef<Project|null>(null);
   // --- Auth State ---
@@ -139,7 +140,7 @@ function App() {
 
 
       } else {
-        clearTutorSessions();
+        loadGeneration.current++;clearTutorSessions();
         setIsAuthenticated(false);
         setCurrentUser(null);
         setCurrentUserId(null);
@@ -293,37 +294,69 @@ function App() {
   };
 
   const loadProjects = async (userId: string) => {
+    const generation=++loadGeneration.current;
+    const requestedId=new URLSearchParams(window.location.search).get('project');
+    const single=!localMode && requestedId && /^[0-9a-f-]{36}$/i.test(requestedId)?requestedId:undefined;
+    let opening:Project|undefined;
+    let cached:Project[]=[];
+    const open=(requested:Project,message:string)=>{
+      const url=new URL(window.location.href);
+      const resume=takeVisibleTutor(userId,requested.id,requested.examHistory);
+      if(resume && requested.id===requestedId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload'){
+        url.searchParams.set('review',resume.attemptId);
+        url.searchParams.set('question',String(resume.number));
+        window.history.replaceState({},'',url);
+        returnToTutor.current=resume.questionId;
+      }
+      const id=url.searchParams.get('review');
+      setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
+      projectRef.current=requested;setActiveProject(requested);setSaveMessage(message);setSaveFailed(false);
+    };
     setLoadingProjects(true);
     try {
-      const loadedProjects=localMode?await cachedProjects('local'):await getAllProjects(userId);
+      cached=await cachedProjects(userId).catch(()=>[]);
+      if(generation!==loadGeneration.current)return;
+      opening=single?cached.find(p=>p.id===single && p.userId===userId && p.storageMode!=='local'):undefined;
+      if(opening){
+        setProjects(cached);
+        open(opening,'Opened your device copy. Checking cloud progress…');
+        setLoadingProjects(false);
+      }
+      if(!localMode && !single && cached.length && !requestedId){
+        setProjects(cached);
+        setLoadingProjects(false);
+        setSaveMessage('Showing saved projects while checking your account…');
+      }
+      const acceptLoad=()=>generation===loadGeneration.current && (!opening || projectRef.current===opening) && (Boolean(single) || !projectRef.current);
+      const loadedProjects=localMode?cached:await getAllProjects(userId,single,acceptLoad);
+      if(!localMode && !acceptLoad())return;
+      if(!single && !localMode)setSaveMessage('');
+      if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
       setProjects(loadedProjects);
-      const requestedId=new URLSearchParams(window.location.search).get('project');
       const localId=new URLSearchParams(window.location.search).get('localProject');
       const requested=loadedProjects.find(p=>p.id===requestedId) || (localId?(await cachedProjects('local')).find(p=>p.id===localId):undefined);
+      if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
       if(requested){
-        const url=new URL(window.location.href);
-        const resume=takeVisibleTutor(userId,requested.id,requested.examHistory);
-        if(resume && requested.id===requestedId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload'){
-          url.searchParams.set('review',resume.attemptId);
-          url.searchParams.set('question',String(resume.number));
-          window.history.replaceState({},'',url);
-          returnToTutor.current=resume.questionId;
+        if(opening){projectRef.current=requested;setActiveProject(requested);setSaveMessage('Checked against your account');}
+        else open(requested,localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');
+        if(!localMode && requested.storageMode!=='local' && !requested.syncNotice){
+          if(requested.syncPending){setSaveMessage('Device changes awaiting cloud sync…');setSaveFailed(false);}
+          else if(!opening || opening.lastModified!==requested.lastModified)void cacheProject(requested,opening?.lastModified).catch(()=>{});
         }
-        const id=url.searchParams.get('review');
-        setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
-        projectRef.current=requested;setActiveProject(requested);setSaveMessage(localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');
       }
       const notice=loadedProjects.find(p=>p.syncNotice)?.syncNotice;
       if(notice){setSaveMessage(notice);setSaveFailed(false);}
     } catch(err) {
-      setSaveMessage((err as Error).message);setSaveFailed(true);
-      try {setProjects((await cachedProjects(userId)).map(p=>({...p,syncPending:true})));} catch {setSaveMessage('Device storage is unavailable. Download a backup before leaving.');}
-    } finally {setLoadingProjects(false);}
+      if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
+      setSaveMessage(opening?'Using your saved device copy. Cloud sync is delayed.':(err as Error).message);
+      setSaveFailed(true);
+      setProjects(cached.map(p=>({...p,syncPending:!localMode})));
+    } finally {if(generation===loadGeneration.current)setLoadingProjects(false);}
   };
 
   const persist=async(p:Project)=>{
-    try{const saved=await saveProject(p);if(projectRef.current?.id===p.id && projectRef.current.lastModified===p.lastModified){projectRef.current=saved;setActiveProject(saved);setProjects(prev=>prev.map(x=>x.id===saved.id?saved:x));setSaveMessage(p.storageMode==='local'?'Saved on this device':'Saved to your account');setSaveFailed(false);}}
-    catch(e){setSaveMessage((e as Error).message);setSaveFailed(true);}
+    try{const saved=await saveProject(p);if(!saved.syncPending && projectRef.current?.id===p.id && projectRef.current.lastModified===p.lastModified){projectRef.current=saved;setActiveProject(saved);setProjects(prev=>prev.map(x=>x.id===saved.id?saved:x));setSaveMessage(p.storageMode==='local'?'Saved on this device':'Saved to your account');setSaveFailed(false);}}
+    catch(e){if(projectRef.current?.id===p.id && projectRef.current.lastModified===p.lastModified){setSaveMessage((e as Error).message);setSaveFailed(true);}}
   };
   const installProject=async(p:Project)=>{setError(null);setGenerationNotice('');setWorkspaceAction(undefined);setActiveTab('overview');projectRef.current=p;setProjects(prev=>[p,...prev]);setActiveProject(p);await persist(p);};
   const handleCreateProject=async(name:string,description:string,blueprint:BlueprintSection[],referenceTotal:number,instructions='')=>{
@@ -354,7 +387,7 @@ function App() {
   const handleDeleteProject=async(id:string)=>{
     const p=projects.find(x=>x.id===id);if(!p)return;
     try{await deleteProject(p);setProjects(prev=>prev.filter(x=>x.id!==id));if(activeProject?.id===id)setActiveProject(null);}
-    catch(e){setSaveMessage((e as Error).message);setSaveFailed(true);}
+    catch(e){if(projectRef.current?.id===p.id && projectRef.current.lastModified===p.lastModified){setSaveMessage((e as Error).message);setSaveFailed(true);}}
   };
   const updateActiveProject=async(updatedProject:Project,flush=false)=>{
     if(savingToAccountRef.current)return;
@@ -362,12 +395,32 @@ function App() {
     const next={...updatedProject,lastModified:new Date(Math.max(Date.now(),Date.parse(updatedProject.lastModified)+1)).toISOString()};
     projectRef.current=next;setActiveProject(next);setProjects(prev=>prev.map(p=>p.id===next.id?next:p));setSaveMessage('Saving…');
     try {await cacheProject(next);} catch {setSaveMessage('Not saved: device storage failed. Download a private backup before leaving.');setSaveFailed(true);return;}
+    if(projectRef.current!==next && projectRef.current?.id===next.id)return;
     if(next.storageMode==='local'){setSaveMessage('Saved on this device');setSaveFailed(false);return;}
+    if(projectRef.current===next){setSaveMessage('Saved on this device. Syncing…');setSaveFailed(false);}
     const timer=cloudTimers.current.get(next.id);if(timer)clearTimeout(timer);
-    if(flush){cloudTimers.current.delete(next.id);await persist(next);}else cloudTimers.current.set(next.id,setTimeout(()=>{cloudTimers.current.delete(next.id);persist(next);},1200));
+    if(flush){cloudTimers.current.delete(next.id);await persist(next);}else cloudTimers.current.set(next.id,setTimeout(()=>{cloudTimers.current.delete(next.id);persist(next);},12500));
   };
 
   // --- Project Specific Handlers ---
+
+  // A delayed cloud check must not leave a local attempt stranded after a reload.
+  useEffect(()=>{
+    const id=activeProject?.id;
+    if(!id||localMode||otherTab || activeProject.storageMode==='local')return;
+    const flush=()=>{
+      const current=projectRef.current;
+      if(!current || current.id!==id || otherTabRef.current || current.syncNotice)return;
+      const timer=cloudTimers.current.get(id);
+      if(timer){clearTimeout(timer);cloudTimers.current.delete(id);}
+      if(timer||current.syncPending||saveFailed)void persist(current);
+    };
+    const onHide=()=>{if(document.visibilityState==='hidden' && cloudTimers.current.has(id))flush();};
+    const retry=activeProject.syncPending&&!saveFailed?setTimeout(flush,1200):undefined;
+    window.addEventListener('online',flush);
+    document.addEventListener('visibilitychange',onHide);
+    return()=>{clearTimeout(retry);window.removeEventListener('online',flush);document.removeEventListener('visibilitychange',onHide);};
+  },[activeProject?.id,activeProject?.syncPending,saveFailed,otherTab,localMode]);
 
   const handleProjectDetailsUpdate = (name: string, description: string, blueprint: BlueprintSection[], referenceTotal: number, instructions = '') => {
       if (!activeProject) return;
@@ -433,7 +486,9 @@ function App() {
 
       logEvent('feature_used', { feature: 'question_chat' });
 
-      if(!aiAllowed()) throw new Error('AI is unavailable. You can still read the original pages.');
+      if(otherTabRef.current) throw new Error('Choose Use this tab before sending a tutor question.');
+      if(!isAuthenticated) throw new Error('An account connection is required to use the tutor.');
+      if(!allowsOnlineAI(activeProject)) throw new Error('Enable Gemini in the project AI settings to use the tutor.');
       const allFiles = questionSources(activeProject,question);
 
       return await sendChatMessage(question, allFiles, history, userMessage, request);
@@ -657,8 +712,10 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
 
   if (loadingProjects) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex flex-col gap-4 items-center justify-center bg-slate-50">
         <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+        <p role="status">{localMode?'Opening device projects…':'Checking for saved projects…'}</p>
+        {!localMode && <a className="underline text-blue-700" href="/?local=1">Open device projects</a>}
       </div>
     );
   }
@@ -692,7 +749,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                     </button>
                 </div>
             </header>
-            <div className="max-w-5xl mx-auto px-4 pt-4 flex flex-wrap gap-3 text-sm"><strong>{localMode?'On this device':'Your cloud account'}</strong><a className="underline" href={localMode?'/?signin=1':'/?local=1'} target={localMode?'_blank':undefined} rel="noreferrer">{localMode?(isAuthenticated?'Open cloud projects':'Sign in for account sync and AI'):'Open device projects'}</a><p role="status" className={saveFailed?'text-red-700':'text-slate-600'}>{saveMessage}</p></div>
+            <div className="max-w-5xl mx-auto px-4 pt-4 flex flex-wrap gap-3 text-sm"><strong>{localMode?'On this device':'Your cloud account'}</strong><a className="underline" href={localMode?'/?signin=1':'/?local=1'} target={localMode?'_blank':undefined} rel="noreferrer">{localMode?(isAuthenticated?'Open cloud projects':'Sign in for account sync and AI'):'Open device projects'}</a><p role="status" className={saveFailed?'text-red-700':'text-slate-600'}>{saveMessage}</p>{saveFailed&&currentUserId&&!localMode&&<button className="underline" onClick={()=>void loadProjects(currentUserId)}>Retry loading</button>}</div>
             {pendingImport!==null&&<WorkspaceDialog title="Save this project to your account?" onClose={()=>setPendingImport(null)}><p className="text-slate-600 mb-4">Its materials, objectives and exams will be saved in your private account. A private backup also contains answers and progress. Gemini stays off until you enable it.</p><div className="flex flex-wrap gap-3"><button className="action-primary" onClick={()=>handleImportProject(pendingImport,true)}>Save to my account</button><button className="action-secondary" onClick={()=>setPendingImport(null)}>Cancel</button></div></WorkspaceDialog>}
             <ProjectList 
                 projects={projects} 
@@ -775,7 +832,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-3 items-center justify-between">
           <div className="flex items-center gap-4">
              <button 
-                onClick={() => {setActiveTab('overview');setActiveProject(null);const url=new URL(window.location.href);url.searchParams.delete('project');window.history.replaceState({},'',url);}}
+                onClick={() => {setActiveTab('overview');setActiveProject(null);projectRef.current=null;const url=new URL(window.location.href);url.searchParams.delete('project');window.history.replaceState({},'',url);if(!localMode&&currentUserId)void loadProjects(currentUserId);}}
                 className="p-2 -ml-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
                 title="Back to Projects" disabled={loading||savingToAccount}
              >
@@ -826,7 +883,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
           reviewing={reviewing}>
-        <OriginalDirectory banks={activeProject.savedExams} project={canConfigureTutor && reviewing ? activeProject.id : undefined}
+        <OriginalDirectory banks={activeProject.savedExams} project={canConfigureTutor ? activeProject.id : undefined}
           attempt={activeTab==='exam' && step?.reveal ? activeExam : undefined}>
         <PortableFigures.Provider value={activeProject.practiceFigures}>
         <ReviewAccess.Provider value={canConfigureTutor ? {

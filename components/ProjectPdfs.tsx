@@ -22,14 +22,14 @@ export default function ProjectPdfs({project, enabled, reviewing, children}:{
     if(!compatible)setLibrary(null);
   },[available,compatible]);
   useEffect(()=>{
-    if(!available || library)return;
+    if(!compatible || library)return;
     const request=new AbortController();
     setFailed(false);
     projectPdfLibrary(id,request.signal).then(value=>{
       if(!request.signal.aborted)setLibrary(value);
     }).catch(()=>{if(!request.signal.aborted)setFailed(true);});
     return ()=>request.abort();
-  },[available,id,retry,library]);
+  },[compatible,id,retry,library]);
 
   return <PdfLoad.Provider value={available && failed ? ()=>setRetry(n=>n+1) : null}>
     <PdfAccess.Provider value={available && library ? {

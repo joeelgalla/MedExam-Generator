@@ -13,6 +13,7 @@ export function SourceTags({question}:{question:ExamQuestion}) {
 
 type Index = {project:string; items?:Set<string>};
 const Directory = createContext<Index|null>(null);
+const Opened = createContext<Map<string,Entry>|null>(null);
 type Source = {source:string; text:string; alsoFor?:string[]};
 const Pending = createContext<Set<string>>(new Set());
 type Entry = {originals:Source[]; note:string};
@@ -20,6 +21,7 @@ type Entry = {originals:Source[]; note:string};
 // Keep private text out of serialized state, exports, prompts and the DOM
 // until a student opens the specific source after answering.
 export function OriginalDirectory({project, banks, attempt, children}:{project?:string; banks?:SavedExam[]; attempt?:ActiveExamState; children:React.ReactNode}) {
+  const opened=React.useMemo(()=>new Map<string,Entry>(),[project,banks]);
   const [directory,setDirectory]=useState<Index|null>(null);
   useEffect(()=>{
     if (!project) {setDirectory(null);return;}
@@ -37,15 +39,18 @@ export function OriginalDirectory({project, banks, attempt, children}:{project?:
   const pending=React.useMemo(()=>pendingItems(attempt),[attempt]);
   const tags=React.useMemo(()=>new Map((banks||[]).filter(b=>!b.retired)
     .flatMap(b=>Object.entries(b.studyPriority||{}).map(([id,entry])=>[id,entry.tags] as const))),[banks]);
-  return <Tags.Provider value={tags}><Directory.Provider value={directory?.project===project ? directory : null}>
+  return <Tags.Provider value={tags}><Opened.Provider value={opened}><Directory.Provider value={directory?.project===project ? directory : project ? {project} : null}>
     <Pending.Provider value={pending}>{children}</Pending.Provider>
-  </Directory.Provider></Tags.Provider>;
+  </Directory.Provider></Opened.Provider></Tags.Provider>;
 }
 
 function EntryText({project,item}:{project:string; item:string}) {
-  const [loaded,setLoaded]=useState<Entry|null>();
+  const opened=useContext(Opened);
+  const [loaded,setLoaded]=useState<Entry|null>(()=>opened?.get(item));
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
+    const found=opened?.get(item);
+    if(found){setLoaded(found);return;}
     const cancel=new AbortController();
     async function load() {
       const {supabase}=await import('../lib/supabase');
@@ -54,11 +59,11 @@ function EntryText({project,item}:{project:string; item:string}) {
       if (cancel.signal.aborted) return;
       if (error || !data || !Array.isArray(data.originals) ||
         data.originals.some((s:Source)=>typeof s?.text!=='string'||typeof s.source!=='string')) setLoaded(null);
-      else setLoaded(data);
+      else {opened?.set(item,data);setLoaded(data);}
     }
     load().catch(()=>{if(!cancel.signal.aborted)setLoaded(null);});
     return ()=>cancel.abort();
-  },[project,item,retry]);
+  },[project,item,retry,opened]);
   if (loaded===undefined) return <p role="status">Loading original wording…</p>;
   if (!loaded) return <p role="alert">Original wording unavailable. <button className="underline" onClick={()=>{setLoaded(undefined);setRetry(n=>n+1);}}>Retry</button></p>;
   return <div className="mt-2 space-y-3">

@@ -124,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       config: {
         systemInstruction,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-        httpOptions: { timeout: 55000 },
+        httpOptions: { timeout: 75000 },
       },
     });
 

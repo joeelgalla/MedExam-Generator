@@ -116,7 +116,7 @@ export class TutorSession {
     if (this.state.pending && !this.controller) this.follow(this.state.pending,requestTutorReply);
   }
   private async follow(pending: Pending, run:(req:TutorRequest)=>Promise<TutorReply>) {
-    const remaining=Math.min(70000,70000-(Date.now()-pending.started));
+    const remaining=Math.min(120000,120000-(Date.now()-pending.started));
     const timeout=()=>this.stop('The tutor took too long. Nothing was resent.');
     if (remaining<=0) { timeout(); return; }
     const controller=this.controller=new AbortController();
