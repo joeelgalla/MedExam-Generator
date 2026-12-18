@@ -1,3 +1,4 @@
+import {mergeSteps} from './answerFeedback.ts';
 import type {Project,SavedExam} from '../types.ts';
 // Order-insensitive equality for imported JSON objects; array order remains meaningful.
 export const canonical = (v:unknown):string => JSON.stringify(sort(v));
@@ -68,7 +69,7 @@ export function mergeProjectCopies(local:Project,remote:Project,baseline?:Projec
    const original=base.flaggedQuestions.includes(id),l=a.flaggedQuestions.includes(id),r=b.flaggedQuestions.includes(id);
    if(!(l!==original?l:r)) flags.delete(id);
   }
-  activeExam={...activeExam,userAnswers:answers,flaggedQuestions:[...flags]};
+  activeExam={...mergeSteps(a,b,activeExam,answers),userAnswers:answers,flaggedQuestions:[...flags]};
  }
  const completed=examHistory.find(h=>h.id===activeExam.attemptId);
  if(completed) activeExam={...activeExam,status:'completed',questions:completed.questions,userAnswers:completed.answers,flaggedQuestions:completed.flaggedQuestions || []};

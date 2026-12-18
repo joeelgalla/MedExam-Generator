@@ -9,6 +9,7 @@ import { CheckCircle2, XCircle, BrainCircuit, Tag, BookOpen, Flag, Highlighter, 
 import { applyTextMark, emptyMarks, textSegments, type AnnotationTool, type TextMarks } from '../services/textAnnotations';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import { CaseText } from './CaseText';
+import {OriginalWording} from './OriginalWording';
 import ReviewSources from './ReviewSources';
 import { WrittenLesson } from './WrittenLesson';
 import { parseLesson } from '../services/writtenLesson';
@@ -27,6 +28,7 @@ interface QuestionCardProps {
   onDeepDive: (question: ExamQuestion) => Promise<TutorReply>;
   onChatSend: TutorSender;
   isSubmitted: boolean;
+  feedbackMode?: boolean;
   privatePractice?: boolean;
   hideMetadata?: boolean;
   interactionDisabled?: boolean;
@@ -42,6 +44,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
   onDeepDive,
   onChatSend,
   isSubmitted,
+  feedbackMode=false,
   privatePractice = false,
   hideMetadata = privatePractice,
   interactionDisabled = false
@@ -156,9 +159,9 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
         {hideMetadata && question.metadata.caseId && <span>Shared case</span>}
         
         {/* Report and Flag */}
-        {!isSubmitted && (
+        {(!isSubmitted || feedbackMode) && (
           <div className="ml-auto flex items-center gap-1 print:hidden">
-            <ReportQuestionButton question={question} where="exam" selectedOption={selectedOption} compact />
+            {!isSubmitted && <ReportQuestionButton question={question} where="exam" selectedOption={selectedOption} compact />}
             <button 
                 onClick={onToggleFlag}
                 disabled={interactionDisabled}
@@ -262,6 +265,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 animate-fadeIn">
                     <h4 className="text-sm font-bold text-slate-900 mb-2">Explanation</h4>
                     <WrittenLesson question={question} answer={selectedOption} standalone={hideMetadata} />
+                    <OriginalWording question={question}/>
                     {/* Sources, objectives and the tutor stay folded until asked for */}
                     <div className="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-start gap-x-3 gap-y-2">
                         <div className="flex-1 min-w-[12rem]"><ReviewSources question={question}/></div>

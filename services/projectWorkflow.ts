@@ -1,3 +1,4 @@
+import {validatedStep,enterSteps} from './answerFeedback.ts';
 import {correct, validResponse} from './responses.ts';
 import type { Project, SavedExam, ExamQuestion, ObjectiveRegistry, ActiveExamState, ExamAttempt } from '../types.ts';
 import { canonical } from './projectMerge.ts';
@@ -119,13 +120,14 @@ export function addExam(project: Project, exam: SavedExam): Project {
   if(!project.registry && exam.registry) for(const [id,title] of Object.entries(exam.registry.buckets)) if(!blueprint.some(s=>s.id===id)) blueprint.push({id,title,description:'Imported objective bucket',questionCount:String(exam.questions.filter(q=>q.metadata.bucketId===id).length || 1),files:[]});
   return {...project, blueprint, registry:project.registry || exam.registry, savedExams:existing?(project.savedExams || []).map(x=>x.examId===exam.examId?exam:x):[...(project.savedExams || []),exam]};
 }
-export function beginProjectExam(project: Project, exam: SavedExam, now=Date.now()): Project {
+export function beginProjectExam(project: Project, exam: SavedExam, now=Date.now(), oneAtATime=false): Project {
   if (project.activeExam.questions.length && project.activeExam.status==='active') throw new Error('Finish the current exam before starting another.');
-  return {...project,activeExam:{...project.activeExam,questions:exam.questions,userAnswers:{},flaggedQuestions:[],status:'active',configOpen:false,examId:exam.examId,attemptId:crypto.randomUUID(),title:exam.title,durationMinutes:exam.durationMinutes,startedAt:now,endsAt:now+exam.durationMinutes*60000,recoveredFromAttemptId:undefined}};
+  const activeExam:ActiveExamState={...project.activeExam,step:undefined,questions:exam.questions,userAnswers:{},flaggedQuestions:[],status:'active',configOpen:false,examId:exam.examId,attemptId:crypto.randomUUID(),title:exam.title,durationMinutes:exam.durationMinutes,startedAt:now,endsAt:now+exam.durationMinutes*60000,recoveredFromAttemptId:undefined};
+  return {...project,activeExam:oneAtATime ? enterSteps(activeExam) : activeExam};
 }
 export function submitProjectExam(project: Project, now=Date.now()): Project {
   const a=project.activeExam;
-  if (a.status==='completed' || !a.questions.length) return project;
+  if (a.status==='completed' || !a.questions.length || (a.step && a.step.checked!==a.questions.length)) return project;
   const id=a.attemptId || crypto.randomUUID();
   const attempt:ExamAttempt={id,examId:a.examId,difficulty:a.difficulty,date:new Date(now).toISOString(),score:a.questions.filter(q=>correct(q,a.userAnswers[q.id])).length,totalQuestions:a.questions.length,answers:{...a.userAnswers},questions:a.questions,flaggedQuestions:[...a.flaggedQuestions]};
   return {...project,examHistory:project.examHistory.some(x=>x.id===id)?project.examHistory:[...project.examHistory,attempt],activeExam:{...a,status:'completed'}};
@@ -186,6 +188,10 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
       const flags=list(a.flaggedQuestions || [],'Flags').map(x=>int(x,'Flag',1,1000000));
       if(flags.some(x=>!questions.some(q=>q.id===x))) throw new Error('Invalid saved flag.');
       project.activeExam={...emptyExam(),questions,userAnswers:answers,flaggedQuestions:flags,status:a.status==='completed'?'completed':'active',configOpen:false,durationMinutes:duration,...(startedAt?{startedAt,endsAt:a.endsAt}:{}),...(a.attemptId?{attemptId:ident(a.attemptId,'Attempt ID')}:{}),...(a.examId?{examId:ident(a.examId,'Exam ID')}:{}),...(a.title?{title:str(a.title,'Title',250)}:{})};
+      if(a.step!==undefined) {
+        project.activeExam.step=validatedStep(a.step,questions.length);
+        if (a.status==='completed' && a.step.checked!==questions.length) throw new Error('Unfinished checked answers.');
+      }
       if(a.recoveredFromAttemptId) project.activeExam.recoveredFromAttemptId=ident(a.recoveredFromAttemptId,'Recovered attempt ID');
     }
   }

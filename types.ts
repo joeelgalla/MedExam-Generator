@@ -93,6 +93,8 @@ export interface ExamAttempt {
 }
 
 export interface ActiveExamState {
+  // Optional one-at-a-time mode. checked is the immutable prefix in case order.
+  step?: {at:number; checked:number};
   questions: ExamQuestion[];
   userAnswers: Record<number, string>;
   flaggedQuestions: number[]; // Array of Question IDs

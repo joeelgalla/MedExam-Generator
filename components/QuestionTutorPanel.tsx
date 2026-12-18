@@ -144,7 +144,8 @@ const QuestionTutorPanel: React.FC<Props> = ({ question, onDeepDive, onChatSend,
         return;
       }
       const range = selection.getRangeAt(0);
-      if (!container.contains(range.commonAncestorContainer)) {
+      if (!container.contains(range.commonAncestorContainer) ||
+          Array.from(container.querySelectorAll('[data-private-source]')).some(node=>range.intersectsNode(node))) {
         setSelectionPopup(null);
         return;
       }

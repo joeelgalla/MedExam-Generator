@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Answer feedback and original wording
+
+Added a full test or one-at-a-time choice to existing exams, pause and resume, feedback on locked answers, linked case handling and final scoring. Added an owner-only source note table and a collapsible review panel. Added four tests for saved progress and grading.
+
 ## 2026-12-17 - Personal source exams
 
 Added project-owned zoomable figures, multiple selection and short answers. Reused the same marking logic for attempts, review, coverage, restored backups and practice history. Personal source exams appear first and stay out of project shares. Updated tutor and source requests to understand the new answer formats. Added scoring, backup and sharing tests.

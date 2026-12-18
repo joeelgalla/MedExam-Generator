@@ -11,6 +11,9 @@ import { attachReviewSources } from './services/reviewSources';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ExamQuestion, Project, BlueprintSection, ChatMessage } from './types';
 import QuestionCard from './components/QuestionCard';
+import {OriginalDirectory} from './components/OriginalWording';
+import AnswerFeedback from './components/AnswerFeedback';
+import {enterSteps,moveStep,stepView,type StepAction} from './services/answerFeedback';
 import { GuidedReview } from './components/WrittenLesson';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
 import ObjectiveCoveragePanel from './components/ObjectiveCoveragePanel';
@@ -436,6 +439,8 @@ function App() {
   const handleOptionSelect = (questionId: number, option: string) => {
     const activeProject=projectRef.current;
     if (!activeProject || activeProject.activeExam.status!=='active') return;
+    const step=stepView(activeProject.activeExam);
+    if(step && (step.locked || step.question.id!==questionId)) return;
     const updatedAnswers = {
         ...activeProject.activeExam.userAnswers,
         [questionId]: option
@@ -467,10 +472,12 @@ function App() {
   };
 
   const handleFinishExam = () => {
-    if (!activeProject || activeProject.activeExam.questions.length === 0) return;
+    const activeProject=projectRef.current;
+    if (otherTabRef.current || !activeProject || activeProject.activeExam.status!=='active' || !activeProject.activeExam.questions.length) return;
+    if (activeProject.activeExam.step && activeProject.activeExam.step.checked!==activeProject.activeExam.questions.length) return;
     const { questions, userAnswers } = activeProject.activeExam;
     
-    if (Object.keys(userAnswers).length < questions.length) {
+    if (!activeProject.activeExam.step && Object.keys(userAnswers).length < questions.length) {
         if (!window.confirm(`You have answered ${Object.keys(userAnswers).length} out of ${questions.length} questions. Are you sure you want to submit?`)) {
             return;
         }
@@ -721,6 +728,32 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
   const reportsEnabled=isSupabaseConfigured&&!localMode&&Boolean(currentUserId)&&activeProject.userId===currentUserId;
   const canConfigureTutor=reportsEnabled && activeProject.storageMode!=='local';
   const showTutor=allowsOnlineAI(activeProject) || canConfigureTutor;
+  const step=stepView(activeExam);
+  const reviewing=activeTab==='analytics' || (activeTab==='exam' && (activeExam.status==='completed' || !!step?.reveal));
+  const changeStep=(action:StepAction|'enter')=>{
+    const p=projectRef.current;
+    if(!p || otherTabRef.current || reviewId || p.activeExam!==activeExam)return;
+    const next=action==='enter'?enterSteps(activeExam):moveStep(activeExam,action);
+    if(next!==activeExam)void updateActiveProject({...p,activeExam:next}, action==='check'||action==='blank'||action==='enter');
+  };
+  const pauseStep=()=>{
+    const p=projectRef.current;
+    if(!p || otherTabRef.current || !p.activeExam.step || reviewId)return;
+    void updateActiveProject(p,true);
+    setActiveTab('overview');
+    window.scrollTo(0,0);
+  };
+  const card=(q:ExamQuestion,index:number,reveal=activeExam.status==='completed',locked=false)=>(
+    <QuestionCard key={`${activeExam.attemptId || activeExam.examId || ''}-${q.metadata.itemId || q.id || index}`}
+      question={q} index={index}
+      selectedOption={activeExam.userAnswers[q.id] || null}
+      isFlagged={(activeExam.flaggedQuestions || []).includes(q.id)}
+      onSelectOption={opt=>!reviewId && !otherTab && !locked && handleOptionSelect(q.id,opt)}
+      onToggleFlag={()=>!reviewId && !otherTab && handleToggleFlag(q.id)}
+      onDeepDive={handleDeepDive} onChatSend={handleChatSend}
+      isSubmitted={reveal} hideMetadata={!reveal} interactionDisabled={otherTab || (locked && !reveal)}
+      feedbackMode={!!step} privatePractice={!showTutor}/>
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col print:bg-white">
@@ -779,7 +812,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-grow print:max-w-none print:p-0">
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
-          reviewing={activeTab==='analytics' || (activeTab==='exam' && activeExam.status==='completed')}>
+          reviewing={reviewing}>
+        <OriginalDirectory project={canConfigureTutor && reviewing ? activeProject.id : undefined}>
         <ReviewAccess.Provider value={canConfigureTutor ? {
           tutorScope:{userId:currentUserId!,projectId:activeProject.id,attemptId:activeExam.attemptId},
           enabled:allowsOnlineAI(activeProject),disabled:otherTab||savingToAccount,
@@ -800,9 +834,9 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         {otherTab&&lockState==='error'&&<p role="alert" className="text-red-700 mb-4">Could not load the saved project. {lockMessage}</p>}
         {otherTab&&lockState==='transferring'&&<p role="status" className="text-slate-600 mb-4">{lockMessage}</p>}
         {otherTab&&lockState==='waiting'&&<div role="alert"  className="p-4 rounded-xl border border-amber-200 bg-amber-50 mb-5 flex flex-wrap justify-between gap-4 items-center"><div><p className="font-medium text-amber-950">This project is active in another tab</p><p className="text-sm text-amber-900 mt-1">{lockMessage||'Continue here to bring over the latest saved answers. Or close the other tab; this one will become ready automatically.'}</p></div><button className="action-secondary" onClick={()=>{setLockMessage('Asking the other tab to save and switch. If it uses an older app version, close it and this tab will recover automatically.');lockController.current?.useHere();}}>Use this tab</button></div>}
-        {activeExam.status==='active'&&activeExam.endsAt&&<ExamTimer key={activeExam.attemptId} endsAt={activeExam.endsAt} answered={Object.keys(activeExam.userAnswers).length} total={activeExam.questions.length}/>}
+        {activeExam.status==='active'&&!step&&activeExam.endsAt&&<ExamTimer key={activeExam.attemptId} endsAt={activeExam.endsAt} answered={Object.keys(activeExam.userAnswers).length} total={activeExam.questions.length}/>}
 
-        {activeTab==='overview'&&<ProjectExamTools onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={exam=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam),true);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>setActiveTab('exam')} onMaterials={()=>setActiveTab('materials')}/>}
+        {activeTab==='overview'&&<ProjectExamTools onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={(exam,each)=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam,Date.now(),each),true);window.scrollTo(0,0);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>{setActiveTab('exam');window.scrollTo(0,0);}} onMaterials={()=>setActiveTab('materials')}/>}
         {activeTab==='generate'&&<ExamGeneratorPanel key={activeProject.id} project={activeProject} onGenerate={handleGenerate} onUpdate={updateActiveProject} onBack={()=>setActiveTab('overview')} onMaterials={()=>setActiveTab('materials')} onResume={()=>setActiveTab('exam')} onImport={()=>{setWorkspaceAction('import');setActiveTab('overview');}} loading={loading} disabled={otherTab||savingToAccount} signedIn={isAuthenticated} availability={aiAvailability} onCheckAccess={()=>{try{sessionStorage.removeItem(`medexam-ai-quota-${currentUserId}`);}catch{}setError(null);setAICheck(x=>x+1);}} error={error}/>}
         {activeTab==='materials'&&<ProjectMaterials project={activeProject} onUpdate={updateActiveProject} onGenerate={()=>setActiveTab('generate')} onSettings={()=>setIsEditingProjectDetails(true)} disabled={otherTab||loading||savingToAccount} signedIn={isAuthenticated}/>}
 
@@ -835,7 +869,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                     <p className="text-slate-500 mt-1">
                         {activeExam.status === 'completed' 
                             ? `You scored ${score} out of ${activeExam.questions.length} (${Math.round((score/activeExam.questions.length)*100)}%)`
-                            : `${Object.keys(activeExam.userAnswers).length} of ${activeExam.questions.length} questions answered`}
+                            : step ? `One at a time · ${step.checked} of ${step.count} locked` : `${Object.keys(activeExam.userAnswers).length} of ${activeExam.questions.length} questions answered`}
                     </p>
                     {review && (review.attempts.length>1 ?
                       <label className="mt-3 flex flex-wrap gap-2 items-center text-sm text-slate-700">
@@ -868,7 +902,10 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                         </button>
                      )}
                      
-                     {activeExam.status === 'active' && (
+                     {activeExam.status === 'active' && !step && (
+                       <button className="action-secondary" disabled={otherTab} onClick={()=>changeStep('enter')}>One at a time</button>
+                     )}
+                     {activeExam.status === 'active' && !step && (
                          <button
                          onClick={handleFinishExam}
                          disabled={otherTab}
@@ -898,6 +935,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             {/* Question List */}
             {activeExam.questions.length > 0 && !loading && (
             <div className="space-y-6 animate-slideUp print:space-y-8">
+                {step ? <AnswerFeedback exam={activeExam} disabled={otherTab} move={changeStep}
+                  pause={pauseStep} finish={handleFinishExam}>{card}</AnswerFeedback> :
                 <GuidedReview key={activeExam.attemptId || activeExam.examId} questions={activeExam.questions}
                     initialQuestion={reviewId ? Number(new URLSearchParams(window.location.search).get('question')) : 0}
                     onQuestion={reviewId ? n=>{
@@ -908,24 +947,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                       window.history.replaceState(window.history.state,'',url);
                     }:undefined}
                     answers={activeExam.userAnswers} flagged={activeExam.flaggedQuestions || []} submitted={activeExam.status === 'completed'}>
-                  {(q, index) => (
-                    <QuestionCard
-                        key={`${activeExam.attemptId || activeExam.examId || ''}-${q.metadata.itemId || q.id || index}`}
-                        question={q}
-                        index={index}
-                        selectedOption={activeExam.userAnswers[q.id] || null}
-                        isFlagged={(activeExam.flaggedQuestions || []).includes(q.id)}
-                        onSelectOption={(opt) => !reviewId && !otherTab && handleOptionSelect(q.id, opt)}
-                        onToggleFlag={() => !reviewId && !otherTab && handleToggleFlag(q.id)}
-                        onDeepDive={handleDeepDive}
-                        onChatSend={handleChatSend}
-                        isSubmitted={activeExam.status === 'completed'}
-                        hideMetadata={activeExam.status!=='completed'}
-                        interactionDisabled={otherTab}
-                        privatePractice={!showTutor}
-                    />
-                    )}
-                </GuidedReview>
+                  {(q,index)=>card(q,index)}
+                </GuidedReview>}
 
                 {/* Answer Key for Print */}
                 {activeExam.status==='completed' && <div className="hidden print:block break-before-page">
@@ -941,7 +964,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
                 </div>}
 
                 {/* Bottom Finish Button (if long exam) */}
-                {activeExam.questions.length > 3 && activeExam.status === 'active' && (
+                {!step && activeExam.questions.length > 3 && activeExam.status === 'active' && (
                     <div className="flex justify-center pt-8 pb-12 print:hidden">
                          <button
                          onClick={handleFinishExam}
@@ -960,6 +983,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         )}
         </FlagNoteScope>
         </ReviewAccess.Provider>
+        </OriginalDirectory>
         </ProjectPdfs>
         </QuestionReportScope>
       </main>

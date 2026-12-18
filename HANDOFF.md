@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Answer feedback and original wording
+
+Apply the review_originals migration before adding private source notes. The owner can expand Original wording & sources on a checked question or in review. These notes live outside project data, shares, exports and AI requests. In One at a time, related parts lock together before feedback appears. Resume uses the saved attempt.
+
 ## 2026-12-17 - Personal source exams
 
 Run the question_figures migration before using private image questions. The project owner can read a PNG or JPEG by digest while signed in. The import format carries the digest only. A backup restored to another project needs its own figure records. Tutor and source checking receive only the question text. Project sharing and new generation prompts exclude personal source questions.

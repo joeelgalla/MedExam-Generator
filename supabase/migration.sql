@@ -137,3 +137,20 @@ create policy "Read your own practice figures" on public.question_figures
   for select to authenticated using (
     project_id in (select id from public.projects where user_id = (select auth.uid()))
   );
+
+-- Original notes are fetched only inside feedback. Keep these read-only rows
+-- separate from the exam, project JSON, share files and model input.
+create table public.review_originals (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  item_id text not null check (char_length(item_id) between 1 and 120),
+  originals jsonb not null check (jsonb_typeof(originals)='array' and jsonb_array_length(originals)>0),
+  note text not null default '',
+  primary key (project_id,item_id)
+);
+alter table public.review_originals enable row level security;
+revoke all on public.review_originals from public, anon, authenticated;
+grant select on public.review_originals to authenticated;
+create policy "Read original wording for your own project" on public.review_originals
+  for select to authenticated using (
+    project_id in (select id from public.projects where user_id = (select auth.uid()))
+  );

@@ -3,15 +3,17 @@ import {ArrowRight,BookOpen,CheckCircle2,Download,FileUp,Play,Share2,Sparkles} f
 import type {Project,SavedExam} from '../types';
 import {parseProjectExam,addExam,mergePracticeBackup,downloadText,projectShare,emptyExam} from '../services/projectWorkflow';
 import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt,newestFirst} from '../services/examStatus';
+import {FeedbackChoice} from './AnswerFeedback';
 import WorkspaceDialog from './WorkspaceDialog';
 
-type Props={project:Project;onUpdate:(p:Project)=>void;onStart:(e:SavedExam)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
+type Props={project:Project;onUpdate:(p:Project)=>void;onStart:(e:SavedExam,oneAtATime:boolean)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
 export default function ProjectExamTools({project,onUpdate,onStart,onError,onGenerate,onResume,onReview,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
   useEffect(()=>{if(initialAction)onActionConsumed();},[]);
   const file=useRef<HTMLInputElement>(null),backup=useRef<HTMLInputElement>(null);
   const [dialog,setDialog]=useState<'import'|'share'|null>(initialAction||null);
   const [paste,setPaste]=useState(''),[showPaste,setShowPaste]=useState(false),[notice,setNotice]=useState(''),[importError,setImportError]=useState('');
   const [shareSources,setShareSources]=useState(true),[shareExams,setShareExams]=useState(true),[downloaded,setDownloaded]=useState(false),[copied,setCopied]=useState(false);
+  const [each,setEach]=useState(!!project.activeExam.step);
   const active=project.activeExam.questions.length>0&&project.activeExam.status==='active';
   const banks=(project.savedExams||[]).filter(e=>!e.retired)
     .sort((a,b)=>Number(!!b.questions[0]?.personalSource)-Number(!!a.questions[0]?.personalSource));
@@ -34,7 +36,7 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
       if(data.format==='medexam-project'||data.format==='medexam-project-backup')throw new Error('This is a whole project. Go back to My projects and choose Import project.');
       const exam=parseProjectExam(data,project.registry),next=addExam(project,exam);
       onUpdate(next);setPaste('');setShowPaste(false);setDialog(null);setImportError('');onError('');
-      setNotice(next===project?'This exam is already in your library.':`${exam.title} is ready. Choose Start exam below when you want the timer to begin.`);
+      setNotice(next===project?'This exam is already in your library.':`${exam.title} is ready. Choose a mode and start the exam below.`);
     }catch(e){setImportError((e as Error).message);}
   };
   const load=async(e:React.ChangeEvent<HTMLInputElement>,isBackup=false)=>{
@@ -51,9 +53,10 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
       <div className="flex flex-wrap gap-x-5 gap-y-2 mt-5 pt-4 border-t text-sm text-slate-500"><span>{banks.length} saved {banks.length===1?'exam':'exams'}</span><span>{project.examHistory.length} completed {project.examHistory.length===1?'attempt':'attempts'}</span><button onClick={onMaterials} className="text-blue-700 hover:underline">{materialCount} study {materialCount===1?'file':'files'} · Manage materials</button></div>
     </section>
     {notice&&<p role="status" className="flex items-start gap-2 p-4 rounded-xl bg-blue-50 text-blue-900"><CheckCircle2 className="w-5 h-5 shrink-0"/>{notice}</p>}
-    {active&&<section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-5"><div><h3 className="font-semibold">{examTitles.get(project.activeExam.examId||'')||project.activeExam.title||'Your exam'} is in progress</h3><p className="text-sm text-slate-600 mt-1">{Object.keys(project.activeExam.userAnswers).length} of {project.activeExam.questions.length} answered. {project.activeExam.endsAt?'The timer is a guide; only Finish exam submits your answers.':'Your answers are saved.'}</p></div><button className="action-primary" disabled={disabled} onClick={onResume}><Play className="w-4 h-4"/>Continue exam</button><details className="w-full text-sm"><summary className="cursor-pointer text-slate-600">Start something else</summary><p className="my-3">Save this unfinished attempt without scoring it. {project.activeExam.endsAt?`The pacing timer keeps running. You can resume and keep answering after it reaches zero.`:'This attempt has no time limit.'}</p><button className="action-secondary" disabled={disabled} onClick={()=>onUpdate({...project,archivedExams:[...(project.archivedExams||[]),{...project.activeExam,attemptId:project.activeExam.attemptId||crypto.randomUUID()}],activeExam:{...emptyExam(),selectedSectionIds:project.activeExam.selectedSectionIds}})}>Save unfinished attempt</button></details></section>}
+    {active&&<section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-5"><div><h3 className="font-semibold">{examTitles.get(project.activeExam.examId||'')||project.activeExam.title||'Your exam'} is in progress</h3><p className="text-sm text-slate-600 mt-1">{project.activeExam.step ? 'One at a time · '+project.activeExam.step.checked+' of '+project.activeExam.questions.length+' locked.' : Object.keys(project.activeExam.userAnswers).length+' of '+project.activeExam.questions.length+' answered.'} {project.activeExam.endsAt?'The timer is a guide; only Finish exam submits your answers.':'Your answers are saved.'}</p></div><button className="action-primary" disabled={disabled} onClick={onResume}><Play className="w-4 h-4"/>Continue exam</button><details className="w-full text-sm"><summary className="cursor-pointer text-slate-600">Start something else</summary><p className="my-3">Save this unfinished attempt without scoring it. {project.activeExam.endsAt?`The pacing timer keeps running. You can resume and keep answering after it reaches zero.`:'This attempt has no time limit.'}</p><button className="action-secondary" disabled={disabled} onClick={()=>onUpdate({...project,archivedExams:[...(project.archivedExams||[]),{...project.activeExam,attemptId:project.activeExam.attemptId||crypto.randomUUID()}],activeExam:{...emptyExam(),selectedSectionIds:project.activeExam.selectedSectionIds}})}>Save unfinished attempt</button></details></section>}
     {(banks.length>0||(!active&&!project.examHistory.length))&&<section aria-labelledby="exam-library-heading">
       <div className="flex flex-wrap justify-between gap-3 items-center mb-4"><div className="flex flex-wrap items-baseline gap-x-3"><h2 id="exam-library-heading" className="text-xl font-semibold tracking-tight">Your exams</h2>{banks.length>0&&<span className="text-sm text-slate-500">{doneCount} of {banks.length} done</span>}</div>{(attempts.length>0||(project.activeExam.status==='completed'&&project.activeExam.questions.length>0))&&<button onClick={()=>attempts.length?onReview(attempts[0].id):onResume()} className="text-sm text-blue-700 font-medium hover:underline">Review last attempt <ArrowRight className="w-4 h-4 inline"/></button>}</div>
+      {!!banks.length&&!active&&<FeedbackChoice each={each} choose={setEach}/>}
       {!banks.length&&!project.examHistory.length?<div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center"><BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-3"/><h3 className="font-semibold">Your next exam starts here</h3><p className="text-slate-600 mt-2 mb-5">Use Generate an exam above, or import a question file. Then start when you are ready.</p><p className="text-sm text-slate-500">{materialCount||project.registry?'Your materials are already in this project. Choose Generate to use them.':'New here? Add your objectives and notes in Study materials first.'}</p></div>:<div className="grid sm:grid-cols-2 gap-4">{banks.map(exam=>{
         const repeated=exam.questions.filter(q=>q.metadata.itemId&&seen.has(q.metadata.itemId)).length;
         const taken=lastAttempt.get(exam.examId),stale=isStale(exam),last=stale?undefined:taken,changed=changedCount.get(exam.examId)||0;
@@ -75,7 +78,7 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
               <BookOpen className="w-4 h-4 hidden lg:block"/>{stale||isCurrent?'Review past attempt':'Review exam'}
             </button>}
             <button className={`relative z-10 ${taken?'!px-3':''} ${last&&!isCurrent?'action-secondary':'action-primary'}`} aria-label={isCurrent?`Continue ${exam.title}`:`${last?'Retake':'Start'} ${exam.title}`}
-              disabled={disabled||(active&&!isCurrent)} onClick={()=>isCurrent?onResume():onStart(exam)}>
+              disabled={disabled||(active&&!isCurrent)} onClick={()=>isCurrent?onResume():onStart(exam,each)}>
               <Play className={taken?'w-4 h-4 hidden lg:block':'w-4 h-4'}/>{isCurrent?'Continue exam':last?'Retake exam':'Start exam'}
             </button>
             {exam.questions.some(q=>q.personalSource) ? <span className="text-xs text-slate-500 self-center ml-auto">Personal study</span> :

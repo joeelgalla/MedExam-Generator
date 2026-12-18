@@ -7,6 +7,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ExamAttempt, ExamQuestion, ObjectiveRegistry } from '../types';
 import QuestionTutorPanel from './QuestionTutorPanel';
 import { CaseText } from './CaseText';
+import {OriginalWording} from './OriginalWording';
 import ReviewSources from './ReviewSources';
 import { WrittenLesson, TopicSheet } from './WrittenLesson';
 import { parseLesson } from '../services/writtenLesson';
@@ -171,6 +172,7 @@ const ReviewRowExpanded: React.FC<ReviewRowExpandedProps> = ({ item, userAnswerT
           <WrittenLesson question={item.question} answer={item.userAnswer}/>
         </div>
       )}
+      <OriginalWording question={item.question}/>
       <TopicSheet text={item.sheet} />
       {/* Sources, objectives and the Deep Dive + AI Tutor (same as the post-submit QuestionCard), folded until asked for */}
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
