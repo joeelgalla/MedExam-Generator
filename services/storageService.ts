@@ -80,14 +80,20 @@ export const saveProject = async (project: Project): Promise<Project> => {
   try {return await next;} finally {if(queues.get(project.id)===next){queues.delete(project.id);newest.delete(project.id);}}
 };
 
-export const getAllProjects = async (_userId?: string,onlyId?:string,acceptLoad:()=>boolean=()=>true): Promise<Project[]> => {
+export const getAllProjects = async (_userId?: string,onlyId?:string,acceptLoad:()=>boolean=()=>true,targetAttempt?:string): Promise<Project[]> => {
   try {
     // Never pull every bank and attachment just to open one bookmarked exam.
     const cached=(await cachedProjects(_userId).catch(()=>[])).filter(p=>!onlyId||p.id===onlyId);
     const data: {data:Project}[]=[];
     const list=supabase.from('projects').select('id,last_modified');
-    const headers=onlyId ? await list.eq('id',onlyId) : await list.order('last_modified',{ascending:false});
+    // An attempt-specific link must not briefly present an older cached exam.
+    // Fetch only its owner-scoped project, with no separate header round trip.
+    const direct=onlyId && targetAttempt && !cached.some(p=>p.activeExam.attemptId===targetAttempt);
+    const headers=direct
+      ? await supabase.from('projects').select('id,last_modified,data').eq('id',onlyId).abortSignal(AbortSignal.timeout(20000))
+      : onlyId ? await list.eq('id',onlyId) : await list.order('last_modified',{ascending:false});
     if(headers.error)throw headers.error;
+    if(direct && headers.data?.length!==1)throw new Error('Project unavailable');
     for(const h of (headers.data||[]) as {id:string;last_modified:string;data?:Project}[]){
       // Older transports and test doubles may already have returned data.
       if(h.data){if(!onlyId||h.data.id===onlyId)data.push({data:h.data});continue;}

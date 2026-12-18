@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Direct exam resumption
+
+A project URL can specify the active attempt with resume. When testing a stale device copy, verify that only the chosen attempt opens and that navigation to overview or review clears the parameter. Existing owner checks and recovery still apply.
+
 ## 2026-12-17 - Overlapping progress saves
 
 Test Next and Pause during a slow checked-answer save. The next write may reuse the successful version only if it descends from the exact local snapshot that was committed. When a merge has added answers, flags, or content elsewhere, preserve the full conflict check.

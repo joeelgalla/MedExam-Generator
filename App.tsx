@@ -103,7 +103,8 @@ function App() {
   // Reviewing history is navigation, never a change to saved exam state.
   function setActiveTab(tab:WorkspaceTab) {
     const url=new URL(window.location.href);
-    if(url.searchParams.has('review')){
+    if(url.searchParams.has('review') || url.searchParams.has('resume')){
+      url.searchParams.delete('resume');
       url.searchParams.delete('review');
       url.searchParams.delete('question');
       window.history.replaceState({},'',url);
@@ -114,6 +115,7 @@ function App() {
     if(!activeProject)return;
     const url=new URL(window.location.href);
     url.searchParams.set('project',activeProject.id);
+    url.searchParams.delete('resume');
     url.searchParams.set('review',id);
     url.searchParams.delete('question');
     if(url.href!==window.location.href)window.history.pushState({},'',url);
@@ -300,26 +302,30 @@ function App() {
     const generation=++loadGeneration.current;
     const requestedId=new URLSearchParams(window.location.search).get('project');
     const single=!localMode && requestedId && /^[0-9a-f-]{36}$/i.test(requestedId)?requestedId:undefined;
+    const attemptParam=new URLSearchParams(window.location.search).get('resume');
+    const target=single && attemptParam && /^[0-9a-f-]{36}$/i.test(attemptParam)?attemptParam:undefined;
+    const matches=(p:Project)=>p.activeExam.status==='active' && p.activeExam.attemptId===target;
     let opening:Project|undefined;
     let cached:Project[]=[];
     const open=(requested:Project,message:string)=>{
       const url=new URL(window.location.href);
       const resume=takeVisibleTutor(userId,requested.id,requested.examHistory);
-      if(resume && requested.id===requestedId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload'){
+      if(!target && resume && requested.id===requestedId && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type==='reload'){
         url.searchParams.set('review',resume.attemptId);
         url.searchParams.set('question',String(resume.number));
         window.history.replaceState({},'',url);
         returnToTutor.current=resume.questionId;
       }
       const id=url.searchParams.get('review');
-      setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
+      if(target && requested.id===single && matches(requested))setPage({tab:'exam'});
+      else setPage(id && requested.id===requestedId ? {tab:'exam',reviewId:id} : {tab:'overview'});
       projectRef.current=requested;setActiveProject(requested);setSaveMessage(message);setSaveFailed(false);
     };
     setLoadingProjects(true);
     try {
       cached=await cachedProjects(userId).catch(()=>[]);
       if(generation!==loadGeneration.current)return;
-      opening=single?cached.find(p=>p.id===single && p.userId===userId && p.storageMode!=='local'):undefined;
+      opening=single?cached.find(p=>p.id===single && p.userId===userId && p.storageMode!=='local' && (!target || matches(p))):undefined;
       if(opening){
         setProjects(cached);
         open(opening,'Opened your device copy. Checking cloud progress…');
@@ -331,7 +337,7 @@ function App() {
         setSaveMessage('Showing saved projects while checking your account…');
       }
       const acceptLoad=()=>generation===loadGeneration.current && (!opening || projectRef.current===opening) && (Boolean(single) || !projectRef.current);
-      const loadedProjects=localMode?cached:await getAllProjects(userId,single,acceptLoad);
+      const loadedProjects=localMode?cached:await getAllProjects(userId,single,acceptLoad,target);
       if(!localMode && !acceptLoad())return;
       if(!single && !localMode)setSaveMessage('');
       if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
@@ -339,6 +345,12 @@ function App() {
       const localId=new URLSearchParams(window.location.search).get('localProject');
       const requested=loadedProjects.find(p=>p.id===requestedId) || (localId?(await cachedProjects('local')).find(p=>p.id===localId):undefined);
       if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
+      if(target && (!requested || !matches(requested))){
+        setSaveMessage('That attempt is no longer active. Open the project to check your current exam.');
+        setSaveFailed(true);
+        if(opening){setActiveProject(null);projectRef.current=null;}
+        return;
+      }
       if(requested){
         if(opening){projectRef.current=requested;setActiveProject(requested);setSaveMessage('Checked against your account');}
         else open(requested,localMode?'Loaded from this device':requested.storageMode==='local'?'Ready to save to your account':'Loaded from your account');
@@ -351,9 +363,9 @@ function App() {
       if(notice){setSaveMessage(notice);setSaveFailed(false);}
     } catch(err) {
       if(generation!==loadGeneration.current || (opening && projectRef.current!==opening))return;
-      setSaveMessage(opening?'Using your saved device copy. Cloud sync is delayed.':(err as Error).message);
+      setSaveMessage(opening?'Using your saved device copy. Cloud sync is delayed.':target?'Could not open that attempt. Retry loading to check the account again.':(err as Error).message);
       setSaveFailed(true);
-      setProjects(cached.map(p=>({...p,syncPending:!localMode})));
+      setProjects(cached.filter(p=>!target || p.id!==single || matches(p)).map(p=>({...p,syncPending:!localMode})));
     } finally {if(generation===loadGeneration.current)setLoadingProjects(false);}
   };
 

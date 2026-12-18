@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Direct exam resumption
+
+Added direct links to a specific active exam. When a different attempt is cached, the reader fetches the requested account project before displaying any questions. Tested with stale device state, refresh and two viewport widths.
+
 ## 2026-12-17 - Overlapping progress saves
 
 Fixed a pause during an in-flight answer save occasionally reopening one position back and sending the whole project again. Tested account import and pause with delayed acknowledgements at 390 and 1240 pixels. Added regression tests for cursor retention and stale snapshots.
