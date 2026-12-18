@@ -70,7 +70,7 @@ export default function ProjectExamTools({project,onUpdate,onStart,onError,onGen
               : stale && taken ? <span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start">Changed since your {taken.score}/{taken.totalQuestions}</span>
               : unfinished>0 && <span className="text-xs font-medium text-amber-900 bg-amber-50 rounded-full px-2.5 py-1 self-start whitespace-nowrap">Unfinished · {unfinished} answered</span>}
           </div>
-          <p className="text-sm text-slate-600">{exam.questions.length} questions <span className="mx-2 text-slate-300">/</span> {exam.durationMinutes} {exam.durationMinutes===1?'minute':'minutes'}{note&&<><span className="mx-2 text-slate-300">/</span>{note}</>}</p>
+          <p className="text-sm text-slate-600">{exam.questions.length} questions <span className="mx-2 text-slate-300">/</span> {(isCurrent ? !!project.activeExam.step : each) ? 'Untimed · Pause & save' : <>{exam.durationMinutes} {exam.durationMinutes===1?'minute':'minutes'}</>}{note&&<><span className="mx-2 text-slate-300">/</span>{note}</>}</p>
           {exam.questions[0]?.personalSource && <p className="text-sm leading-relaxed text-slate-600">{exam.instructions}</p>}
           <div className="flex flex-wrap items-center gap-2 mt-auto">
             {taken && <button type="button" className={`${isCurrent?'action-secondary':'action-primary'} !px-3 after:absolute after:inset-0 after:rounded-xl`}

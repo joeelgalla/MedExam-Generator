@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Long saved exams
+
+Raised the validation limits for saved exams, flags and restored timers. Exam cards in one-at-a-time mode show that the attempt is untimed. Added a test that restores a paused paper past question 200, completes it, and restores its score.
+
 ## 2026-12-17 - Answer feedback and original wording
 
 Added a full test or one-at-a-time choice to existing exams, pause and resume, feedback on locked answers, linked case handling and final scoring. Added an owner-only source note table and a collapsible review panel. Added four tests for saved progress and grading.

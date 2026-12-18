@@ -2,6 +2,9 @@ import type { ExamQuestion, QuestionMetadata } from '../types.ts';
 
 export const STORAGE_KEY = 'medexam.private-practice.v1';
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+// Long saved papers can be worked through over multiple sessions.
+export const MAX_SAVED_QUESTIONS = 500;
+export const MAX_SAVED_MINUTES = MAX_SAVED_QUESTIONS * 2;
 export type Answer = 'A' | 'B' | 'C' | 'D';
 export interface Registry {
   id: string;
@@ -85,7 +88,7 @@ export function parseExam(value: unknown): PracticeExam {
     return [key, { topicId, ...(entry.text ? {text:text(entry.text,'Objective text',5000)}:{}), ...(entry.assessmentType ? {assessmentType:entry.assessmentType as 'knowledge'|'skill'}:{}) }];
   }));
   const registry = { id: id(r.id, 'Registry ID'), buckets, topics, objectives };
-  const questions: PracticeQuestion[] = array(v.questions, 'Questions', 1, 200).map((value, index) => {
+  const questions: PracticeQuestion[] = array(v.questions, 'Questions', 1, MAX_SAVED_QUESTIONS).map((value, index) => {
     const q = object(value, `Question ${index + 1}`), m = object(q.metadata, 'Metadata');
     const topicId = id(m.topicId, 'Topic ID'), bucketId = id(m.bucketId, 'Bucket ID');
     if (!has(topics, topicId) || topics[topicId].bucketId !== bucketId) fail(`Question ${index + 1} has an unknown topic or mismatched bucket.`);
@@ -126,7 +129,7 @@ export function parseExam(value: unknown): PracticeExam {
   unique(questions.map(q => q.metadata.itemId), 'Items');
   return { format: 'medexam-practice', version: 1, examId: id(v.examId, 'Exam ID'),
     ...(v.contentRevision===undefined?{}:{contentRevision:integer(v.contentRevision,'Content revision',1,1000000)}),
-    title: text(v.title, 'Exam title', 250), durationMinutes: integer(v.durationMinutes, 'Duration (minutes)', 1, 240),
+    title: text(v.title, 'Exam title', 250), durationMinutes: integer(v.durationMinutes, 'Duration (minutes)', 1, MAX_SAVED_MINUTES),
     instructions: text(v.instructions, 'Instructions', 5000), registry, questions };
 }
 
@@ -151,7 +154,7 @@ function parseAttempt(value: unknown, completed: boolean): PracticeAttempt {
     if (!keys.has(key) || !['A', 'B', 'C', 'D'].includes(value as string)) fail('Invalid saved answer.');
     answers[Number(key)] = value as Answer;
   }
-  const flags = unique(array(v.flags, 'Flags', 0, 200).map(x => integer(x, 'Flagged question ID', 1, 1000000)), 'Flags');
+  const flags = unique(array(v.flags, 'Flags', 0, MAX_SAVED_QUESTIONS).map(x => integer(x, 'Flagged question ID', 1, 1000000)), 'Flags');
   if (flags.some(x => !keys.has(String(x)))) fail('A saved flag refers to an unknown question.');
   const startedAt = integer(v.startedAt, 'Start time', 1, 1e14);
   const endsAt = integer(v.endsAt, 'End time', startedAt, 1e14);

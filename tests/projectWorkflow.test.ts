@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {moveStep} from '../services/answerFeedback.ts';
 import {fixture} from './fixtures.ts';
 import {importProject,projectShare,parseProjectExam,addExam,beginProjectExam,submitProjectExam,mergePracticeBackup,emptyExam,accountCopy,allowsOnlineAI,validateGeneratedQuestions} from '../services/projectWorkflow.ts';
 import {buildGenerationPrompt,externalPacket,questionSources,MAX_CONTEXT_CHARS} from '../services/generationPrompt.ts';
@@ -183,4 +184,31 @@ test('both exam download formats import into a friend project without answers or
    assert.equal(recipient.examHistory.length,0);assert.equal(recipient.activeExam.questions.length,0);
    assert.equal(recipient.savedExams?.length,1);
  }
+});
+
+test('a long saved paper can pause beyond item 200, resume and receive one final grade',()=>{
+  const f=fixture(), q=f.questions[0], p=project();
+  const large={...f,durationMinutes:478,questions:Array.from({length:239},(_,i)=>({
+    ...q,id:i+1,vignette:`Synthetic item ${i+1}`,metadata:{...q.metadata,itemId:`row-${i+1}`},
+  }))};
+  const exam=parseProjectExam(large,p.registry);
+  const full=beginProjectExam(addExam(p,exam),exam,1000);
+  assert.equal(full.activeExam.endsAt,1000+478*60000);
+  let saved=beginProjectExam(addExam(p,exam),exam,1000,true);
+  for(let i=1;i<=239;i++){
+    saved.activeExam.userAnswers[i]='B';
+    saved.activeExam=moveStep(moveStep(saved.activeExam,'check'),'next');
+    if(i===201){
+      saved=importProject({format:'medexam-project-backup',project:saved},'local','local');
+      assert.deepEqual(saved.activeExam.step,{at:201,checked:201});
+      assert.equal(submitProjectExam(saved).examHistory.length,0);
+    }
+  }
+  const graded=submitProjectExam(saved);
+  assert.equal(graded.examHistory.length,1);
+  assert.equal(graded.examHistory[0].score,239);
+  assert.equal(graded.examHistory[0].totalQuestions,239);
+  const restored=importProject({format:'medexam-project-backup',project:graded},'local','local');
+  assert.equal(restored.examHistory[0].score,239);
+  assert.throws(()=>parseProjectExam({...large,questions:Array(501).fill(q)},p.registry));
 });

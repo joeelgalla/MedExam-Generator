@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Long saved exams
+
+Large saved papers and backups support 500 questions and up to two minutes per item at that maximum. Generation limits remain unchanged. For a consolidation, keep stable metadata item IDs, number questions sequentially, and preserve previous attempt snapshots. Retire the replaced cards with a higher revision so they stay hidden on sync.
+
 ## 2026-12-17 - Answer feedback and original wording
 
 Apply the review_originals migration before adding private source notes. The owner can expand Original wording & sources on a checked question or in review. These notes live outside project data, shares, exports and AI requests. In One at a time, related parts lock together before feedback appears. Resume uses the saved attempt.

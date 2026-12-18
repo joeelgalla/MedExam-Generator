@@ -2,7 +2,7 @@ import {validatedStep,enterSteps} from './answerFeedback.ts';
 import {correct, validResponse} from './responses.ts';
 import type { Project, SavedExam, ExamQuestion, ObjectiveRegistry, ActiveExamState, ExamAttempt } from '../types.ts';
 import { canonical } from './projectMerge.ts';
-import { parseExam, parseBackup } from './privatePractice.ts';
+import { parseExam, parseBackup, MAX_SAVED_MINUTES, MAX_SAVED_QUESTIONS } from './privatePractice.ts';
 
 export const emptyExam = (): ActiveExamState => ({ questions: [], userAnswers: {}, flaggedQuestions: [], status: 'active', configOpen: true, questionCount: 10, difficulty: 'standard', durationMinutes: 30 });
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -59,7 +59,7 @@ export function parseRegistry(value: unknown): ObjectiveRegistry {
 }
 export function validateQuestions(value: unknown, registry?: ObjectiveRegistry, allowLegacy=false): ExamQuestion[] {
   const ids = new Set<number>(), items = new Set<string>();
-  const rows = list(value,'Questions',200);
+  const rows = list(value,'Questions',MAX_SAVED_QUESTIONS);
   if (!rows.length) throw new Error('The exam has no questions.');
   return rows.map((v, i) => {
     const q = obj(v,`Question ${i+1}`), m = obj(q.metadata,`Question ${i+1} metadata`), o = obj(q.options,'Options');
@@ -99,7 +99,7 @@ export function parseProjectExam(value: any, registry?: ObjectiveRegistry, allow
   const usedRegistry = registry || incomingRegistry;
   const examId = v.examId ? ident(v.examId,'Exam ID') : crypto.randomUUID();
   const questions = validateQuestions(v.questions || v.exam,usedRegistry,allowLegacy).map((q,i)=>({...q, id:i+1, metadata:{...q.metadata,itemId:q.metadata.itemId || `${examId}-${i+1}`}}));
-  return { format:'medexam-exam',version:1,examId,...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,240), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
+  return { format:'medexam-exam',version:1,examId,...(v.retired===true?{retired:true}:{}),...(v.contentRevision===undefined?{}:{contentRevision:int(v.contentRevision,'Content revision',1,1000000)}),title:v.title ? str(v.title,'Exam title',250) : 'Imported exam',durationMinutes:v.durationMinutes === undefined ? Math.min(240,Math.max(1,Math.ceil(questions.length*1.5))) : int(v.durationMinutes,'Duration',1,MAX_SAVED_MINUTES), instructions:v.instructions ? str(v.instructions,'Instructions',5000) : 'Choose the single best answer. Review explanations after submission.', ...(usedRegistry ? {registry:usedRegistry}:{}),questions };
 }
 const stem = (q: ExamQuestion) => `${q.vignette} ${q.leadIn}`.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function addExam(project: Project, exam: SavedExam): Project {
@@ -183,7 +183,7 @@ export function importProject(value: any, userId: string, mode:'local'|'cloud', 
     if(v.activeExam?.questions?.length) {
       const a=v.activeExam,questions=validateQuestions(a.questions,registry,true),answers=obj(a.userAnswers,'Active answers');
       for(const [k,v] of Object.entries(answers)) if(!questions.some(q=>String(q.id)===k && validResponse(q,v))) throw new Error('Invalid active answer.');
-      const duration=int(a.durationMinutes || 30,'Duration',1,240), startedAt=a.startedAt===undefined?undefined:int(a.startedAt,'Start',1,1e14);
+      const duration=int(a.durationMinutes || 30,'Duration',1,MAX_SAVED_MINUTES), startedAt=a.startedAt===undefined?undefined:int(a.startedAt,'Start',1,1e14);
       if(startedAt && a.endsAt!==startedAt+duration*60000) throw new Error('Invalid saved timer.');
       const flags=list(a.flaggedQuestions || [],'Flags').map(x=>int(x,'Flag',1,1000000));
       if(flags.some(x=>!questions.some(q=>q.id===x))) throw new Error('Invalid saved flag.');
