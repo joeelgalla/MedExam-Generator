@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18 - Priority results on Exams
+
+Kept the last priority score and review available after completion. Added new-only practice for each source exam in priority order, counting checked work across attempts. Prevented empty, superseded subsets from blocking the dashboard. Added tests for original snapshot preservation, retries, tentative answers and switching.
+
 ## 2026-12-17 - PDF access and original wording
 
 Added review-only PDF browsing for questions without a linked page, visible loading and retry states, smaller retries for failed transfers, and a browser PDF link independent of the highlights renderer. Added optional device import of original wording against tagged bank IDs, including shared-passage warnings. No change to exam progress, standard project exports or tutor requests.

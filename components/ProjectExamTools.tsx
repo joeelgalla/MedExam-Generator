@@ -6,10 +6,10 @@ import {parseProjectExam,addExam,mergePracticeBackup,downloadText,projectShare,e
 import {linkAttemptsToExams,latestAttemptByExam,changedSinceAttempt,newestFirst} from '../services/examStatus';
 import {FeedbackChoice} from './AnswerFeedback';
 import {PriorityPractice} from './PriorityPractice';
-import {PRIORITY_ID,PRIORITY_TITLE} from '../services/priorityPractice';
+import {coveredPriority,priorityPlan,PRIORITY_ID,PRIORITY_TITLE,type PriorityChoice} from '../services/priorityPractice';
 import WorkspaceDialog from './WorkspaceDialog';
 
-type Props={project:Project;onPriority:(recent:boolean)=>void;onUpdate:(p:Project)=>void;onStart:(e:SavedExam,oneAtATime:boolean)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
+type Props={project:Project;onPriority:(choice:PriorityChoice)=>void;onUpdate:(p:Project)=>void;onStart:(e:SavedExam,oneAtATime:boolean)=>void;onError:(s:string)=>void;onGenerate:()=>void;onResume:()=>void;onReview:(attemptId:string)=>void;onMaterials:()=>void;onProgress:()=>void;onActionConsumed:()=>void;disabled:boolean;initialAction?:'share'|'import'};
 export default function ProjectExamTools({project,onPriority,onUpdate,onStart,onError,onGenerate,onResume,onReview,onMaterials,onProgress,onActionConsumed,disabled,initialAction}:Props) {
   useEffect(()=>{if(initialAction)onActionConsumed();},[]);
   const file=useRef<HTMLInputElement>(null),backup=useRef<HTMLInputElement>(null);
@@ -25,6 +25,8 @@ export default function ProjectExamTools({project,onPriority,onUpdate,onStart,on
   const attemptLinks=linkAttemptsToExams(project),lastAttempt=latestAttemptByExam(project,attemptLinks);
   const attempts=newestFirst(project.examHistory);
   const [allAttempts,setAllAttempts]=useState(false);
+  const priority=React.useMemo(()=>priorityPlan(project),[project]);
+  const archived=(project.archivedExams||[]).filter(x=>!coveredPriority(project,x));
   const seen=new Set(project.examHistory.flatMap(a=>a.questions.map(q=>q.metadata.itemId)).filter(Boolean));
   const examTitles=new Map((project.savedExams||[]).map(e=>[e.examId,e.title]));
   // A set rewritten since the attempt (more than half its questions new or changed) no longer counts as done.
@@ -49,7 +51,7 @@ export default function ProjectExamTools({project,onPriority,onUpdate,onStart,on
   };
   const friendMessage=`I’m sharing ${project.name}.\n1. Open ${typeof window==='undefined'?'https://med-exam-generator.vercel.app':window.location.origin}/?import=project\n2. Sign in, then choose Import project and select the attached .medexam file. You can also try it without an account.\n3. Choose an exam, then Start exam. You get your own answers, timer and results.\nBuilt-in AI availability depends on account access and the service’s quota.`;
   return <div className="space-y-7 print:hidden">
-    <PriorityPractice project={project} disabled={disabled} onStart={onPriority}/>
+    <PriorityPractice project={project} plan={priority} latest={lastAttempt.get(PRIORITY_ID)} onReview={onReview} disabled={disabled} onStart={onPriority}/>
     <AddOriginals/>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
       <h2 className="text-2xl font-semibold tracking-tight">Create an exam</h2>
@@ -67,7 +69,8 @@ export default function ProjectExamTools({project,onPriority,onUpdate,onStart,on
         const taken=lastAttempt.get(exam.examId),stale=isStale(exam),last=stale?undefined:taken,changed=changedCount.get(exam.examId)||0;
         const unfinished=Math.max(0,...(project.archivedExams||[]).filter(a=>a.examId===exam.examId).map(a=>Object.keys(a.userAnswers||{}).length));
         const isCurrent=active&&project.activeExam.examId===exam.examId;
-        const note=stale?`${changed} of ${exam.questions.length} questions new or rewritten`:last?(changed?`${changed} new or changed since you took it`:''):(repeated?`${repeated} seen before`:'');
+        const coverage=priority?.byBank.find(b=>b.bank.examId===exam.examId);
+        const note=coverage && coverage.total>coverage.fresh.length ? (coverage.total-coverage.fresh.length)+' answered across attempts · '+coverage.fresh.length+' new' : stale?`${changed} of ${exam.questions.length} questions new or rewritten`:last?(changed?`${changed} new or changed since you took it`:''):(repeated?`${repeated} seen before`:'');
         return <article key={exam.examId} className={`relative isolate bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-4 ${taken?'hover:border-blue-400 focus-within:border-blue-400':''}`}>
           <div className="flex justify-between gap-3">
             <h3 className="font-semibold text-lg">{exam.title}</h3>
@@ -116,7 +119,7 @@ export default function ProjectExamTools({project,onPriority,onUpdate,onStart,on
         {allAttempts?'Show recent attempts':`Show all ${attempts.length} attempts`}
       </button>}
     </section>}
-    {!!project.archivedExams?.length&&<details className="bg-white border rounded-xl p-5"><summary className="cursor-pointer font-medium">Unfinished attempts ({project.archivedExams.length})</summary><p className="text-sm text-slate-500 my-3">Pacing timers keep running, but do not submit. Resume whenever you are ready. These attempts count toward your scores only when you finish them.</p>{project.archivedExams.map((a,i)=><button className="action-secondary mr-2 mb-2" key={a.attemptId||i} disabled={disabled||active} onClick={()=>{onUpdate({...project,activeExam:a,archivedExams:project.archivedExams!.filter((_,j)=>i!==j)});onResume();}}>Resume {examTitles.get(a.examId||'')||a.title||'unfinished exam'}</button>)}</details>}
+    {!!archived.length&&<details className="bg-white border rounded-xl p-5"><summary className="cursor-pointer font-medium">Unfinished attempts ({archived.length})</summary><p className="text-sm text-slate-500 my-3">Pacing timers keep running, but do not submit. Resume whenever you are ready. These attempts count toward your scores only when you finish them.</p>{archived.map((a,i)=><button className="action-secondary mr-2 mb-2" key={a.attemptId||i} disabled={disabled||active} onClick={()=>{onUpdate({...project,activeExam:a,archivedExams:project.archivedExams!.filter(x=>x!==a)});onResume();}}>Resume {examTitles.get(a.examId||'')||a.title||'unfinished exam'} · {Object.keys(a.userAnswers).length}/{a.questions.length} answered</button>)}</details>}
     <details className="text-sm text-slate-500"><summary className="cursor-pointer">Backups and recovery</summary><div className="flex flex-wrap gap-3 mt-3"><button className="action-secondary" onClick={()=>downloadText(`${project.name}.project-backup.json`,JSON.stringify({format:'medexam-project-backup',version:1,project}))}>Download private backup</button><button className="action-secondary" disabled={disabled} onClick={()=>backup.current?.click()}>Restore practice history</button></div><p className="mt-3">Private backups include your answers and progress. Use Share project to send study materials to a friend.</p></details>
     <input aria-label="Import exam file" ref={file} type="file" accept=".json" hidden onChange={e=>load(e)}/><input aria-label="Restore practice history file" ref={backup} type="file" accept=".json" hidden onChange={e=>load(e,true)}/>
     {dialog==='import'&&<WorkspaceDialog title="Import an exam" onClose={()=>setDialog(null)}><p className="text-slate-600 mb-5">Add a question file from a friend, Codex or Claude. Your existing exams and progress stay here.</p>{importError&&<p role="alert" className="text-red-700 bg-red-50 p-3 rounded mb-4">{importError}</p>}<button className="action-primary w-full" disabled={disabled} onClick={()=>file.current?.click()}><FileUp className="w-4 h-4"/>Choose exam file</button><p className="text-sm text-slate-500 mt-2">Accepts .json exam files, up to 20 MB.</p><button className="text-sm text-blue-700 mt-5 hover:underline" onClick={()=>setShowPaste(!showPaste)}>Have text instead? Paste an exam</button>{showPaste&&<div className="mt-3"><label className="text-sm font-medium" htmlFor="exam-paste">Paste the JSON returned by your AI</label><textarea id="exam-paste" className="w-full border rounded-lg p-3 font-mono text-sm mt-2" rows={7} value={paste} onChange={e=>setPaste(e.target.value)}/><button className="action-primary mt-3" disabled={disabled||!paste.trim()} onClick={()=>importText(paste)}>Add exam to project</button></div>}</WorkspaceDialog>}

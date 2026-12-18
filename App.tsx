@@ -28,7 +28,7 @@ import ProjectMaterials from './components/ProjectMaterials';
 import WorkspaceDialog from './components/WorkspaceDialog';
 import {projectLock, type LockState} from './services/projectLock';
 import {cachedProject,cachedProjects,cacheProject} from './services/localProjects';
-import {PRIORITY_ID,priorityAttachments,priorityBank,startPriority} from './services/priorityPractice';
+import {PRIORITY_ID,priorityAttachments,priorityBank,priorityOverview,startPriority} from './services/priorityPractice';
 import {emptyExam,importProject,parseProjectExam,addExam,beginProjectExam,submitProjectExam,downloadText,accountCopy,allowsOnlineAI} from './services/projectWorkflow';
 import {questionSources} from './services/generationPrompt';
 import ProjectForm from './components/ProjectForm'; // IMPORT PROJECT FORM
@@ -934,7 +934,7 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
             setGenerationNotice('');
             setActiveTab('exam');
           } catch (e) { setError((e as Error).message); }
-        }} onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={activeProject} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={(exam,each)=>{try{updateActiveProject(beginProjectExam(projectRef.current||activeProject,exam,Date.now(),each),true);window.scrollTo(0,0);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>{setActiveTab('exam');window.scrollTo(0,0);}} onMaterials={()=>setActiveTab('materials')}/>}
+        }} onReview={openReview} key={activeProject.id} initialAction={workspaceAction} onActionConsumed={()=>setWorkspaceAction(undefined)} onProgress={()=>setActiveTab('analytics')} project={priorityOverview(activeProject)} disabled={loading||otherTab||savingToAccount} onUpdate={updateActiveProject} onStart={(exam,each)=>{try{updateActiveProject(beginProjectExam(priorityOverview(projectRef.current||activeProject),exam,Date.now(),each),true);window.scrollTo(0,0);setError(null);setGenerationNotice('');setActiveTab('exam');}catch(e){setError((e as Error).message);}}} onError={setError} onGenerate={()=>{setError(null);setActiveTab('generate');}} onResume={()=>{setActiveTab('exam');window.scrollTo(0,0);}} onMaterials={()=>setActiveTab('materials')}/>}
         {activeTab==='generate'&&<ExamGeneratorPanel key={activeProject.id} project={activeProject} onGenerate={handleGenerate} onUpdate={updateActiveProject} onBack={()=>setActiveTab('overview')} onMaterials={()=>setActiveTab('materials')} onResume={()=>setActiveTab('exam')} onImport={()=>{setWorkspaceAction('import');setActiveTab('overview');}} loading={loading} disabled={otherTab||savingToAccount} signedIn={isAuthenticated} availability={aiAvailability} onCheckAccess={()=>{try{sessionStorage.removeItem(`medexam-ai-quota-${currentUserId}`);}catch{}setError(null);setAICheck(x=>x+1);}} error={error}/>}
         {activeTab==='materials'&&<ProjectMaterials project={activeProject} onUpdate={updateActiveProject} onGenerate={()=>setActiveTab('generate')} onSettings={()=>setIsEditingProjectDetails(true)} disabled={otherTab||loading||savingToAccount} signedIn={isAuthenticated}/>}
 

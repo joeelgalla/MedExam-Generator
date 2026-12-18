@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-18 - Priority review and remaining questions
+
+After a priority attempt, Exams shows its review and a separate new-question count for each contributing exam. The new-only buttons use stable item IDs across submitted attempts and checked one-at-a-time answers. Mixed practice still repeats misses, flags and linked material. A smaller empty selection fully covered by a completed run is set aside when switching, preserving its snapshot. No migration or account edit is needed.
+
+Checked with synthetic attempts and isolated browser sessions using intercepted account calls at phone and desktop widths. Verified both selection lists, review, save and resume. The existing exams and histories remain separate.
+
 ## 2026-12-17 - Review files on imported projects
 
 An imported project has a new ID. Its tags travel with the exam, while server originals and PDFs belong to the owner. A separate original wording file can be selected in Exams or after checking a question. It is scoped to the current project and account on this browser. A second device needs its own import. Keep these files out of source control.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture} from './fixtures.ts';
-import {PRIORITY_ID,priorityPlan,startPriority,priorityAttachments} from '../services/priorityPractice.ts';
+import {PRIORITY_ID,priorityPlan,startPriority,priorityAttachments,priorityOverview,coveredPriority} from '../services/priorityPractice.ts';
 import {moveStep,stepView} from '../services/answerFeedback.ts';
 import {importProject,beginProjectExam,projectShare,submitProjectExam} from '../services/projectWorkflow.ts';
 import {mergeProjectCopies} from '../services/projectMerge.ts';
@@ -85,6 +85,51 @@ test('rejects unknown items, invalid ranks or missing labels without affecting o
     assert.throws(()=>importProject({name:'Invalid',blueprint:[],savedExams:[data]},'user','local'));
   }
   assert.equal(priorityPlan({...p,savedExams:[]}),null);
+});
+
+test('a completed larger selection supersedes its empty subset without erasing the snapshot or the grade',()=>{
+  const source=setup();
+  const stale=startPriority(source,true).activeExam;
+  const before=startPriority(source);
+  before.activeExam.step={checked:6,at:5};
+  before.activeExam.userAnswers={1:'B',2:'A',3:'B',4:'B',5:'B',6:'B'};
+  const p={...submitProjectExam(before),activeExam:stale};
+  assert.equal(coveredPriority(p,stale),true);
+  const view=priorityOverview(p);
+  assert.equal(view.activeExam.questions.length,0);
+  assert.equal(p.activeExam,stale);
+  assert.deepEqual(view.archivedExams,[stale]);
+  const mixed=startPriority(p,true);
+  assert.deepEqual(mixed.activeExam.questions.map(q=>q.metadata.itemId),['right0','right2']);
+  assert.equal(coveredPriority(mixed,mixed.activeExam),false);
+  const merged=mergeProjectCopies(mixed,p,p);
+  assert.deepEqual(merged.archivedExams,[stale]);
+  assert.equal(merged.examHistory[0].score,5);
+  assert.equal(merged.savedExams!.length,2);
+  for(const a of [{...stale,step:{at:0,checked:1}},{...stale,userAnswers:{1:'B'}},
+    {...stale,flaggedQuestions:[1]},{...stale,questions:stale.questions.map(q=>({...q,leadIn:'Changed'}))}]) {
+    assert.equal(coveredPriority(p,a),false);
+  }
+});
+
+test('new questions exclude graded mistakes, flags and checked answers but retain unanswered and tentative parts',()=>{
+  const recent=startPriority(setup(),true);
+  recent.activeExam.step={at:3,checked:4};
+  recent.activeExam.userAnswers={1:'B',2:'A',3:'B',4:'B'};
+  recent.activeExam.flaggedQuestions=[1];
+  const p=submitProjectExam(recent);
+  const partial=beginProjectExam(p,p.savedExams![0],1500,true);
+  partial.activeExam.userAnswers={1:'A',3:'B'};
+  partial.activeExam.step={at:1,checked:1};
+  const snapshot=structuredClone(partial);
+  assert.deepEqual(priorityPlan(partial)?.byBank.map(b=>[b.total,b.fresh.length]),[[3,1],[3,0]]);
+  const selected=startPriority(partial,{newFrom:'left'});
+  assert.deepEqual(selected.activeExam.questions.map(q=>[q.id,q.metadata.itemId]),[[1,'left2']]);
+  assert.deepEqual(selected.activeExam.step,{checked:0,at:0});
+  assert.deepEqual(selected.archivedExams,[partial.activeExam]);
+  assert.deepEqual(selected.examHistory,partial.examHistory);
+  assert.deepEqual(partial,snapshot);
+  for(const newFrom of ['right','invalid'])assert.throws(()=>startPriority(partial,{newFrom}),/No remaining/);
 });
 
 test('a new checked answer not yet synced is preserved on switch but a different remote edit still conflicts',()=>{
