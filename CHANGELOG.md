@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - Overlapping progress saves
+
+Fixed a pause during an in-flight answer save occasionally reopening one position back and sending the whole project again. Tested account import and pause with delayed acknowledgements at 390 and 1240 pixels. Added regression tests for cursor retention and stale snapshots.
+
 ## 2026-12-17 - Local project reload
 
 Fixed a race that hid device projects after a signed-out refresh. Verified file import, starting recent questions, checking an answer, pausing, reloading and continuing on the next question at 390 and 1240 pixels.

@@ -1,5 +1,9 @@
 # Handoff
 
+## 2026-12-17 - Overlapping progress saves
+
+Test Next and Pause during a slow checked-answer save. The next write may reuse the successful version only if it descends from the exact local snapshot that was committed. When a merge has added answers, flags, or content elsewhere, preserve the full conflict check.
+
 ## 2026-12-17 - Local project reload
 
 Device-only projects can load while the auth client reports an empty initial session. Keep that read independent of sign-in state and verify an imported exam survives page reload with no account.

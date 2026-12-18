@@ -12,10 +12,19 @@ function equal(a: unknown,b: unknown): boolean {
 function stable(p:Project) {
   const {activeExam,lastModified,cloudSyncedAt,syncPending,syncNotice,storageMode,...project}=p;
   const {userAnswers,flaggedQuestions,step,...exam}=activeExam;
-  return {project,exam};
+  return {project:{archivedExams:[],voidedAttemptIds:[],...project},exam};
 }
 
-export function progressChange(p:Project,base?:Project) {
+// A save may complete after the next local click. Only carry its timestamp
+// forward when it committed exactly the snapshot this tab sent. In particular,
+// merged answers or flags from another device must never become implicit clears.
+function followsOwnWrite(p:Project,base:Project,input:Project) {
+  return p.cloudSyncedAt===input.cloudSyncedAt && p.lastModified>input.lastModified &&
+    p.activeExam.questions===input.activeExam.questions &&
+    equal(input.activeExam,base.activeExam) && equal(stable(input),stable(base));
+}
+
+export function progressChange(p:Project,base?:Project,committedInput?:Project) {
   if(!base || !base.lastModified || p.id!==base.id || p.userId!==base.userId ||
     p.storageMode==='local'||p.activeExam.status!=='active'||!p.activeExam.attemptId ||
     p.activeExam.attemptId!==base.activeExam.attemptId || p.syncNotice || !equal(stable(p),stable(base)))return null;
@@ -29,7 +38,7 @@ export function progressChange(p:Project,base?:Project) {
       if(userAnswers[id]!==prev.userAnswers[id])return null;
     }
   }
-  if (p.cloudSyncedAt!==base.cloudSyncedAt) return null;
+  if (p.cloudSyncedAt!==base.cloudSyncedAt && (!committedInput || !followsOwnWrite(p,base,committedInput))) return null;
   return {userAnswers,flaggedQuestions,...(step?{step}:{})};
 }
 export function alreadySynced(p:Project,remoteStamp:string){

@@ -16,6 +16,7 @@ const stripNulls = <T>(value: T): T =>
 const queues = new Map<string, Promise<Project>>();
 const newest = new Map<string,Project>();
 const cloudBaselines = new Map<string, Project>();
+const committedInputs = new WeakMap<Project,Project>();
 export const saveProject = async (project: Project): Promise<Project> => {
   newest.set(project.id,project);
   const previous=queues.get(project.id) || Promise.resolve(project);
@@ -30,7 +31,7 @@ export const saveProject = async (project: Project): Promise<Project> => {
     const {data:{session}}=await supabase.auth.getSession();
     if(!session?.user || project.userId!==session.user.id) throw new Error('Saved on this device; sign in to the project owner account to sync.');
     const baseline=cloudBaselines.get(project.id);
-    const delta=progressChange(project,baseline);
+    const delta=progressChange(project,baseline,baseline && committedInputs.get(baseline));
     if(delta && baseline && typeof supabase.rpc==='function' && JSON.stringify(delta).length<60000){
       const stamp=new Date(Math.max(Date.now(),Date.parse(project.lastModified)+1,Date.parse(baseline.lastModified)+1)).toISOString();
       const result=await supabase.rpc('save_exam_progress',{
@@ -40,6 +41,7 @@ export const saveProject = async (project: Project): Promise<Project> => {
       if(result.data===true && !result.error){
         const saved={...project,lastModified:stamp,cloudSyncedAt:stamp,syncPending:false,syncNotice:undefined};
         cloudBaselines.set(project.id,saved);
+        committedInputs.set(saved,project);
         await cacheProject(saved,project.lastModified);
         return saved;
       }
@@ -69,6 +71,7 @@ export const saveProject = async (project: Project): Promise<Project> => {
         if(!data?.length)continue;
       }
       cloudBaselines.set(saved.id,saved);
+      committedInputs.set(saved,project);
       await cacheProject(saved,project.lastModified);return saved;
     }
     throw new Error('Another device is updating this project. Your device copy is saved; retry sync shortly.');
