@@ -8,10 +8,12 @@ export type ReaderAccess = {
   open: (question:ExamQuestion, target?:SourcePage, custom?:SourcePage[])=>void;
 };
 export const PdfAccess=createContext<ReaderAccess|null>(null);
-export const PdfLoad=createContext<(()=>void)|null>(null);
+export const PdfLoad=createContext<{failed:boolean;retry:()=>void}|null>(null);
 export function PdfStatus(){
-  const retry=useContext(PdfLoad);
-  return retry?<p className="my-2 text-amber-900" role="alert">PDFs could not be loaded. <button className="underline" type="button" onClick={retry}>Retry</button></p>:null;
+  const load=useContext(PdfLoad);
+  if(!load)return null;
+  return load.failed ? <p className="my-2 text-amber-900" role="alert">The PDF list is unavailable. <button className="underline" type="button" onClick={load.retry}>Retry PDFs</button></p>
+    : <p className="my-2 text-slate-600" role="status">Loading course PDFs…</p>;
 }
 
 // The analysis comes from a subset of the project's files, which can include
@@ -46,7 +48,11 @@ export function OpenPdf({question, fileId, citation}:{question:ExamQuestion;file
   const single=fileId!==undefined || citation!==undefined;
   const target=fileId!==undefined ? pageForFile(reader.index,fileId)
     : citation!==undefined ? pages.find(p=>p.citation===citation) : passagesFor(pages)[0] || pages[0];
-  if(!target)return null;
+  if(!target)return single ? null : <div className="basis-full text-sm text-slate-600">
+    <button type="button" className="inline-flex items-center gap-2 mr-2 rounded-lg border border-blue-200 px-3 py-2 font-semibold text-blue-800 hover:bg-blue-50"
+      onClick={()=>reader.open(question)}><BookOpen className="w-4 h-4"/>Browse course PDFs</button>
+    No PDF page is linked to this question.
+  </div>;
   const doc=reader.index.documents[target.doc];
   if(single)return <button type="button" className="text-blue-700 font-medium hover:underline print:hidden"
     onClick={()=>reader.open(question,{doc:target.doc,page:target.page,marks:[]})}>Open PDF · p. {pageLabel(doc,target.page)}</button>;

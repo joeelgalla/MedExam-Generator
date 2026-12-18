@@ -49,6 +49,9 @@
 .reader-help { margin-left:auto; font-size:12px; }
 .reader-message {position:absolute; top:50%;left:50%;transform:translate(-50%,-50%); background:white; padding:16px; border-radius:10px; color:#415574; z-index:1;}
 .reader-message button { margin-top:8px; color:#1d4ed8; }
+.reader-message a {display:block; margin-top:12px; color:#1d4ed8; text-decoration:underline;}
+.reader-external {display:inline-flex; align-items:center; justify-content:center; min-height:32px; min-width:30px; color:#1d4ed8;}
+.reader-external:hover {background:#e0edff; border-radius:5px;}
 /* PDF.js uses the viewport and these scale properties to position selectable glyphs. */
 .reader-text {
   color-scheme:only light; position:absolute; inset:0; overflow:clip; text-align:initial; line-height:1;

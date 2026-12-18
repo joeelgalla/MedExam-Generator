@@ -38,3 +38,5 @@ AUTH-RECOVERY-*
 
 *.project-backup.json
 *-AI-packet.md
+
+*.originals.json

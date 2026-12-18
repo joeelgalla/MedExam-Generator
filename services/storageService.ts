@@ -1,3 +1,4 @@
+import { deviceOriginals, originalScope } from './originalPack.ts';
 
 import {progressChange,alreadySynced} from './progressSync.ts';
 import { Project } from '../types';
@@ -163,7 +164,8 @@ export const getProject = async (id: string): Promise<Project | null> => {
 };
 
 export const deleteProject = async (project: Project): Promise<void> => {
-  if(project.storageMode==='local') {await removeCachedProject(project);return;}
+  const forgetOriginals=()=>deviceOriginals(originalScope(project.storageMode==='local'?'local':project.userId,project.id),null).catch(()=>{});
+  if(project.storageMode==='local') {await removeCachedProject(project);await forgetOriginals();return;}
   const id=project.id;
   try {
     const { error } = await supabase
@@ -173,6 +175,7 @@ export const deleteProject = async (project: Project): Promise<void> => {
 
     if (error) throw error;
     await removeCachedProject(project);
+    await forgetOriginals();
   } catch (error) {
     throw error;
   }

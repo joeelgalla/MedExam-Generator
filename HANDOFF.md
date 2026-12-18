@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-17 - Review files on imported projects
+
+An imported project has a new ID. Its tags travel with the exam, while server originals and PDFs belong to the owner. A separate original wording file can be selected in Exams or after checking a question. It is scoped to the current project and account on this browser. A second device needs its own import. Keep these files out of source control.
+
+If the viewer fails, check the project index, the part transfer and the renderer separately. The new-tab link uses verified PDF bytes. Pages with external references only offer manual browsing. Browser checks used intercepted requests with real document bytes at narrow and desktop widths, including a blocked renderer and failed transfers.
+
 ## 2026-12-17 - Direct exam resumption
 
 A project URL can specify the active attempt with resume. When testing a stale device copy, verify that only the chosen attempt opens and that navigation to overview or review clears the parameter. Existing owner checks and recovery still apply.

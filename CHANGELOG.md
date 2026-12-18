@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 - PDF access and original wording
+
+Added review-only PDF browsing for questions without a linked page, visible loading and retry states, smaller retries for failed transfers, and a browser PDF link independent of the highlights renderer. Added optional device import of original wording against tagged bank IDs, including shared-passage warnings. No change to exam progress, standard project exports or tutor requests.
+
 ## 2026-12-17 - Direct exam resumption
 
 Added direct links to a specific active exam. When a different attempt is cached, the reader fetches the requested account project before displaying any questions. Tested with stale device state, refresh and two viewport widths.

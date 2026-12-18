@@ -898,7 +898,8 @@ Metadata: [${q.metadata.cognitiveLevel}, ${q.metadata.cluster}]
         <QuestionReportScope enabled={reportsEnabled} project={reviewProject} store={supabaseReportStore}>
         <ProjectPdfs key={JSON.stringify([currentUserId,activeProject.id])} project={activeProject} enabled={canConfigureTutor}
           reviewing={reviewing}>
-        <OriginalDirectory banks={activeProject.savedExams} project={canConfigureTutor ? activeProject.id : undefined}
+        <OriginalDirectory account={activeProject.storageMode==='local'?'local':currentUserId!} projectId={activeProject.id}
+          banks={activeProject.savedExams} project={canConfigureTutor ? activeProject.id : undefined}
           attempt={activeTab==='exam' && step?.reveal ? activeExam : undefined}>
         <PortableFigures.Provider value={activeProject.practiceFigures}>
         <ReviewAccess.Provider value={canConfigureTutor ? {

@@ -1,3 +1,4 @@
+import {AddOriginals} from './OriginalWording';
 import React, {useEffect,useRef,useState} from 'react';
 import {ArrowRight,BookOpen,CheckCircle2,Download,FileUp,Play,Share2,Sparkles} from 'lucide-react';
 import type {Project,SavedExam} from '../types';
@@ -49,6 +50,7 @@ export default function ProjectExamTools({project,onPriority,onUpdate,onStart,on
   const friendMessage=`I’m sharing ${project.name}.\n1. Open ${typeof window==='undefined'?'https://med-exam-generator.vercel.app':window.location.origin}/?import=project\n2. Sign in, then choose Import project and select the attached .medexam file. You can also try it without an account.\n3. Choose an exam, then Start exam. You get your own answers, timer and results.\nBuilt-in AI availability depends on account access and the service’s quota.`;
   return <div className="space-y-7 print:hidden">
     <PriorityPractice project={project} disabled={disabled} onStart={onPriority}/>
+    <AddOriginals/>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
       <h2 className="text-2xl font-semibold tracking-tight">Create an exam</h2>
       <p className="mt-2 text-slate-600 leading-relaxed">Generate from your study materials, or import a question file.</p>

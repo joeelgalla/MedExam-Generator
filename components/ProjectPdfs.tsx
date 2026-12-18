@@ -1,10 +1,10 @@
-import React, {lazy, Suspense, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import type {Project} from '../types';
 import {projectPdfLibrary} from '../services/projectPdfLibrary';
 import {pagesForItem, type PdfLibrary, type SourcePage} from '../services/pdfReferences';
 import {PdfAccess, PdfLoad} from './PdfAccess';
 
-const PdfReader=lazy(()=>import('./PdfReader'));
+import PdfReader from './PdfReader';
 type Focus={citations:SourcePage[];target?:SourcePage};
 
 export default function ProjectPdfs({project, enabled, reviewing, children}:{
@@ -26,24 +26,26 @@ export default function ProjectPdfs({project, enabled, reviewing, children}:{
     const request=new AbortController();
     setFailed(false);
     projectPdfLibrary(id,request.signal).then(value=>{
-      if(!request.signal.aborted)setLibrary(value);
+      if(!request.signal.aborted){
+        setLibrary(value);
+        setFailed(!value);
+      }
     }).catch(()=>{if(!request.signal.aborted)setFailed(true);});
     return ()=>request.abort();
   },[compatible,id,retry,library]);
 
-  return <PdfLoad.Provider value={available && failed ? ()=>setRetry(n=>n+1) : null}>
+  return <PdfLoad.Provider value={available && !library ?
+    {failed,retry:()=>setRetry(n=>n+1)}:null}>
     <PdfAccess.Provider value={available && library ? {
       index:library.index,
       open:(q,target,custom)=>{
         const citations=custom || pagesForItem(library.index,q.metadata.itemId);
-        if(target || citations.length)setFocus({citations,target});
+        setFocus({citations,target:target || (citations.length ? undefined : {doc:0,page:1,marks:[]})});
       }
     }:null}>
       {children}
       {available && library && focus &&
-        <Suspense fallback={<p role="status" className="fixed bottom-5 left-5 z-50 bg-white p-3 shadow">Opening reader…</p>}>
-          <PdfReader library={library} {...focus} close={()=>setFocus(null)}/>
-        </Suspense>}
+        <PdfReader library={library} {...focus} close={()=>setFocus(null)}/>}
     </PdfAccess.Provider>
   </PdfLoad.Provider>;
 }
